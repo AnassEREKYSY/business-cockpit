@@ -13,7 +13,7 @@ import { Select } from '../components/Select';
 import { Avatar, Field, IconPencil, Seg } from '../components/ui';
 import { nextColor } from '../lib/colors';
 import { CATEGORIES, CURRENCIES, LOCALE, TYPE_META, catLabel, soft } from '../lib/constants';
-import { isActive, isFuture, monthlyEquivalent, parseAmount } from '../lib/finance';
+import { byNewest, isActive, isFuture, monthlyEquivalent, parseAmount } from '../lib/finance';
 import { fmtDate, isoDate, money, uid } from '../lib/format';
 import { demoData, isDay, normalize } from '../lib/store';
 import type { Account } from '../App';
@@ -122,7 +122,7 @@ export default function DataPage({ data, update, account }: { data: AppData; upd
 
   const entries = [...data.entries]
     .filter((e) => txFilter === 'all' || e.type === txFilter)
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort(byNewest);
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -362,7 +362,7 @@ export default function DataPage({ data, update, account }: { data: AppData; upd
               onKeyDown={(ev) => ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), setEditingEntry(e))}
               title={t('Edit this transaction')}
             >
-              <span style={{ color: 'var(--muted)' }}>{fmtDate(e.date, true)}{e.date.slice(0, 4) !== String(new Date().getFullYear()) ? ` ${e.date.slice(0, 4)}` : ''}</span>
+              <span style={{ color: 'var(--muted)' }}>{fmtDate(e.date, true)}{e.date.slice(0, 4) !== String(new Date().getFullYear()) ? ` ${e.date.slice(0, 4)}` : ''}{e.time ? <span className="txn-time">{e.time}</span> : null}</span>
               <span className="ellipsis" style={{ fontWeight: 600 }}>{e.label}</span>
               <span className="tag" style={{ justifySelf: 'start', background: TYPE_META[e.type].bg, color: TYPE_META[e.type].color }}>{t(TYPE_META[e.type].short)}</span>
               <span className="ellipsis" style={{ color: 'var(--ink-2)' }}>{catLabel(e.category)}</span>

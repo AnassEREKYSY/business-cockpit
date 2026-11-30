@@ -52,6 +52,10 @@ export function allTxns(data: AppData, today = new Date()): Txn[] {
   return [...data.entries.filter((e) => e.date <= t), ...expandRecurring(data.recurring, today)];
 }
 
+/** Newest first: by date, then by time of day ('' sorts as the start of the day). */
+export const byNewest = (a: { date: string; time?: string }, b: { date: string; time?: string }) =>
+  b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '');
+
 export const sumType = (list: Txn[], type: EntryType) =>
   list.filter((e) => e.type === type).reduce((a, e) => a + Number(e.amount || 0), 0);
 

@@ -245,6 +245,8 @@ alter table projects add column if not exists budget numeric(12, 2) not null def
 -- Revenue rows: paid = false while the invoice waits for payment, due = when it is expected.
 alter table entries add column if not exists paid boolean not null default true;
 alter table entries add column if not exists due date;
+-- Optional time of day of a transaction (HH:MM, '' = none).
+alter table entries add column if not exists time text not null default '' check (time = '' or time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
 alter table tasks add column if not exists priority text not null default 'none'
   check (priority in ('none', 'low', 'medium', 'high'));
 alter table tasks add column if not exists checklist jsonb not null default '[]'::jsonb

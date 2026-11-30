@@ -91,7 +91,7 @@ export function toRows(d: AppData, userId: string): Rows {
       start: r.start, end: orNull(r.end), project_id: pid(r.projectId), client_id: cid(r.clientId),
     })),
     entries: d.entries.map((e: Entry) => ({
-      id: e.id, date: e.date, label: e.label, type: e.type, category: e.category, amount: e.amount,
+      id: e.id, date: e.date, time: e.time || '', label: e.label, type: e.type, category: e.category, amount: e.amount,
       project_id: pid(e.projectId), paid: e.paid, due: orNull(e.due), client_id: cid(e.clientId),
     })),
     assets: d.assets.map((a: Asset) => ({
@@ -170,7 +170,7 @@ export function fromRows(r: { profile: Row | null } & Record<ListTable, Row[]>):
       checklist: Array.isArray(x.checklist) ? (x.checklist as Task['checklist']) : [],
     })),
     entries: r.entries.map((x) => ({
-      id: str(x.id), date: str(x.date), label: str(x.label), type: str(x.type) as Entry['type'],
+      id: str(x.id), date: str(x.date), time: str(x.time), label: str(x.label), type: str(x.type) as Entry['type'],
       category: str(x.category), amount: Number(x.amount), projectId: str(x.project_id),
       paid: x.paid !== false, due: str(x.due), clientId: str(x.client_id),
     })),

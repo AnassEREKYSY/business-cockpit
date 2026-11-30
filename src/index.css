@@ -346,8 +346,9 @@ textarea.input { height: auto; min-height: 4.75rem; padding: 0.625rem 0.75rem; r
 .trow .r { text-align: right; font-variant-numeric: tabular-nums; }
 .trow.total { font-weight: 700; border-bottom: 0; }
 .t-entries { grid-template-columns: 5.625rem minmax(0, 2fr) 7.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 4.75rem 6.875rem 4.25rem; min-width: 54rem; }
-.t-recent { grid-template-columns: 4.75rem minmax(0, 1fr) auto; padding: 0.5rem 0; border-bottom-color: var(--track); }
+.t-recent { grid-template-columns: 4.75rem minmax(0, 1fr) auto auto; padding: 0.5rem 0; border-bottom-color: var(--track); }
 .t-months { grid-template-columns: minmax(6.875rem, 1.3fr) repeat(4, minmax(5.625rem, 1fr)); min-width: 32.5rem; }
+.t-billed { grid-template-columns: minmax(6.875rem, 1.3fr) repeat(3, minmax(5.625rem, 1fr)); min-width: 26rem; }
 .t-recur { grid-template-columns: minmax(0, 1.8fr) 6.875rem minmax(0, 1.2fr) 6.875rem 6.25rem 4rem 4.25rem; min-width: 46rem; }
 .row-actions { display: flex; justify-content: flex-end; gap: 0.125rem; }
 .row-actions .icon-btn { width: 1.875rem; height: 1.875rem; }
@@ -1875,3 +1876,15 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .ai-panel { inset: auto 0 0 0; width: auto; height: min(88dvh, 44rem); border-radius: 1.125rem 1.125rem 0 0; }
   .ai-form { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
 }
+
+/* Optional time of day next to a transaction date. */
+.txn-time { display: block; font-size: 0.6875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Finances: revenue of the period, cashed in vs waiting. */
+.rev-split { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.rev-tile { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.875rem 1rem; border: 1px solid var(--line); border-radius: 0.875rem; }
+.rev-tile.total { background: var(--surface-2); }
+.rev-k { display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.rev-v { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.rev-bar { display: flex; height: 0.5rem; border-radius: 999px; overflow: hidden; background: var(--track); }
+@media (max-width: 640px) { .rev-split { grid-template-columns: 1fr; } .rev-v { font-size: 1.25rem; } }
