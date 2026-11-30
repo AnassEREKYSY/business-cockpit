@@ -101,7 +101,8 @@ function Dashboard({ data, openTask, openProject, showOnBoard, goFinances }: {
   const overdue = open.filter((t) => t.due && t.due < today).length;
 
   const { thisRev, lastRev, lastKey } = useMemo(() => {
-    const txns = allTxns(data);
+    // Cash basis: an invoice counts once the money is received.
+    const txns = allTxns(data).filter((t) => !(t.type === 'revenue' && t.paid === false));
     const k = monthKey();
     const lk = shiftMonth(k, -1);
     return {

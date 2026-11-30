@@ -50,8 +50,8 @@ const fr: Record<string, string> = {
   'Add a transaction': 'Ajouter une transaction',
   // Finances page · unpaid invoices
   'Waiting for payment': 'En attente de paiement',
-  'Invoices sent but not paid yet. They count in your revenue; mark them paid when the money arrives.':
-    'Factures envoyées mais pas encore payées. Elles comptent dans votre chiffre d’affaires ; marquez-les payées quand l’argent arrive.',
+  'Invoices sent but not paid yet. They are not counted in your revenue until you mark them paid.':
+    'Factures envoyées mais pas encore payées. Elles ne comptent dans votre chiffre d’affaires encaissé qu’une fois marquées payées.',
   '{n}d late': '{n} j de retard',
   'Due {date}': 'Échéance {date}',
   'No due date': 'Pas d’échéance',
@@ -96,6 +96,18 @@ const fr: Record<string, string> = {
   // Finances page · lists and tables
   'Recent transactions': 'Transactions récentes',
   'Edit this subscription': 'Modifier cet abonnement',
+  'Cashed in': 'Encaissé',
+  'Not cashed in yet': 'Pas encore encaissé',
+  'Revenue of the period': 'Chiffre d’affaires de la période',
+  'Everything invoiced and dated in {period}: what is already in your account, and what is still to come.': 'Tout ce qui est facturé et daté sur {period} : ce qui est déjà sur ton compte, et ce qui doit encore arriver.',
+  'Total revenue': 'Chiffre d’affaires total',
+  'cashed in + waiting': 'encaissé + en attente',
+  '{n} invoice waiting': '{n} facture en attente',
+  '{n} invoices waiting': '{n} factures en attente',
+  'Nothing waiting': 'Rien en attente',
+  'Received {date}': 'Reçu le {date}',
+  'No payment received in this period.': 'Aucun paiement reçu sur cette période.',
+  'Nothing waiting in this period.': 'Rien en attente sur cette période.',
   'Edit this transaction': 'Modifier cette transaction',
   'Edit date, time and amount': 'Modifier la date, l’heure et le montant',
   'Time (optional)': 'Heure (facultatif)',
