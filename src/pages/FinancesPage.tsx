@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { MonthPicker } from '../components/Calendar';
-import { IconTrash, Seg } from '../components/ui';
+import { IconPencil, IconTrash, Seg } from '../components/ui';
 import { removeRow } from '../lib/undo';
 import { catLabel } from '../lib/constants';
-import { allTxns, isActive, monthlyEquivalent, sumType, totals } from '../lib/finance';
+import { allTxns, byNewest, isActive, monthlyEquivalent, sumType, totals } from '../lib/finance';
 import { fmtDate, fmtMonth, isoDate, money, monthEnd, monthKey, pct, shiftMonth } from '../lib/format';
 import { EntryModal, RecurringModal, newEntry } from '../components/MoneyForms';
 import { useToast } from '../components/Toast';
@@ -12,7 +12,7 @@ import { fmtDuration } from '../lib/time';
 import { rateOn, taxesOn } from '../lib/tax';
 import { HBars } from '../components/Charts';
 import { t, tn } from '../lib/i18n';
-import type { AppData, Entry, Recurring } from '../types';
+import type { AppData, Entry, Recurring, Txn } from '../types';
 
 type Update = (fn: (d: AppData) => AppData) => void;
 
@@ -128,7 +128,16 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
   }
   if (!insights.length) insights.push({ dot: 'var(--faint)', text: t('Add transactions or subscriptions in "Data & profile" to see your numbers.') });
 
-  const recent = [...inPeriod].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7);
+  const openTxn = (r: Txn) => {
+    if (r.recurringId) {
+      const rec = data.recurring.find((x) => x.id === r.recurringId);
+      if (rec) setEditing({ recurring: rec });
+    } else {
+      const entry = data.entries.find((x) => x.id === r.id);
+      if (entry) setEditing({ entry });
+    }
+  };
+  const recent = [...inPeriod].sort(byNewest).slice(0, 7);
   const range = (from: string) =>
     `${fmtMonth(from)}${from.slice(0, 4) !== end.slice(0, 4) ? ' ' + from.slice(0, 4) : ''} – ${fmtMonth(end)} ${end.slice(0, 4)}`;
   const periodLabel = { '1m': fmtMonth(end, true), '3m': range(cutoff), '12m': range(cutoff), all: t('All time') }[period];
@@ -319,22 +328,16 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
         <div className="card" style={{ gap: '0.375rem' }}>
           <div className="card-title" style={{ marginBottom: '0.5rem' }}>{t('Recent transactions')}</div>
           {recent.map((r) => (
-            <button
-              type="button"
+            <div
+              role="button"
+              tabIndex={0}
               className="trow t-recent t-click"
               key={r.id}
               title={r.recurringId ? t('Edit this subscription') : t('Edit this transaction')}
-              onClick={() => {
-                if (r.recurringId) {
-                  const rec = data.recurring.find((x) => x.id === r.recurringId);
-                  if (rec) setEditing({ recurring: rec });
-                } else {
-                  const entry = data.entries.find((x) => x.id === r.id);
-                  if (entry) setEditing({ entry });
-                }
-              }}
+              onClick={() => openTxn(r)}
+              onKeyDown={(ev) => ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), openTxn(r))}
             >
-              <span className="small">{fmtDate(r.date, r.date.slice(0, 4) === String(new Date().getFullYear()))}</span>
+              <span className="small">{fmtDate(r.date, r.date.slice(0, 4) === String(new Date().getFullYear()))}{r.time ? <span className="txn-time">{r.time}</span> : null}</span>
               <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                 <span className="ellipsis" style={{ fontWeight: 600 }}>{r.label}{r.recurringId && <span className="auto-flag">{t('recurring')}</span>}</span>
                 <span style={{ fontSize: '0.6875rem', color: 'var(--muted)' }}>{catLabel(r.category)}</span>
@@ -342,7 +345,16 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
               <b style={{ color: r.type === 'revenue' ? 'var(--green)' : 'var(--ink)', whiteSpace: 'nowrap' }}>
                 {r.type === 'revenue' ? '+ ' : '− '}{m(r.amount)}
               </b>
-            </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={(ev) => { ev.stopPropagation(); openTxn(r); }}
+                title={t('Edit date, time and amount')}
+                aria-label={t('Edit {name}', { name: r.label })}
+              >
+                <IconPencil />
+              </button>
+            </div>
           ))}
           {recent.length === 0 && <div className="small">{t('No transactions in this period.')}</div>}
         </div>

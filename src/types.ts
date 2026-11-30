@@ -201,6 +201,8 @@ export interface TimeEntry {
 export interface Entry {
   id: string;
   date: string;
+  /** Optional time of day, 'HH:MM' ('' = none). */
+  time?: string;
   label: string;
   type: EntryType;
   category: string;

@@ -116,14 +116,15 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
   const [creating] = useState(() => !data.entries.some((e) => e.id === entry.id));
   const toast = useToast();
   const amount = parseAmount(f.amount);
-  const valid = !!amount && isDay(f.date) && (!f.due || isDay(f.due));
+  const timeOk = !f.time || /^([01]\d|2[0-3]):[0-5]\d$/.test(f.time);
+  const valid = !!amount && isDay(f.date) && timeOk && (!f.due || isDay(f.due));
   const projects = data.projects.filter((p) => p.status !== 'Done' || p.id === f.projectId);
   const revenue = f.type === 'revenue';
   const projectClient = (id: string) => data.projects.find((p) => p.id === id)?.clientId ?? '';
 
   const save = () => {
     if (!valid || !amount) return;
-    const next: Entry = { ...f, label: f.label.trim() || catLabel(f.category), amount, paid: !revenue || f.paid, due: revenue && !f.paid ? f.due : '' };
+    const next: Entry = { ...f, time: f.time || '', label: f.label.trim() || catLabel(f.category), amount, paid: !revenue || f.paid, due: revenue && !f.paid ? f.due : '' };
     if (creating) {
       update((d) => ({ ...d, entries: [...d.entries, next] }));
       toast(<>{t('Transaction added ({type}):', { type: t(TYPE_META[next.type].label) })} <b>{next.label}</b> · {money(amount, data.profile.currency)}</>, {
@@ -150,6 +151,12 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
       <form className="section" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <div className="form-grid">
           <Field label={t('Date')}><DatePicker value={f.date} onChange={(date) => setF({ ...f, date })} clearable={false} ariaLabel={t('Date')} /></Field>
+          <Field label={t('Time (optional)')}>
+            <div className="row" style={{ gap: '0.375rem', flexWrap: 'nowrap' }}>
+              <input className="input" type="time" value={f.time || ''} onChange={(e) => setF({ ...f, time: e.target.value })} aria-label={t('Time of day')} />
+              {f.time && <button type="button" className="icon-btn" onClick={() => setF({ ...f, time: '' })} title={t('Clear')} aria-label={t('Clear the time')}>×</button>}
+            </div>
+          </Field>
           <Field label={t('Label')}><input className="input" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></Field>
           <Field label={t('Type')}>
             <Select value={f.type} onChange={(t) => setF({ ...f, type: t, category: CATEGORIES[t].includes(f.category) ? f.category : CATEGORIES[t][0] })} options={typeOptions()} ariaLabel={t('Type')} />
@@ -178,6 +185,7 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
           )}
         </div>
         {f.amount.trim() && !amount && <div className="small" style={{ color: 'var(--red)' }}>{t('Invalid amount. Examples: 1200 · 1 200 · 1200.50')}</div>}
+        {!timeOk && <div className="small" style={{ color: 'var(--red)' }}>{t('Invalid time. Example: 14:30')}</div>}
         {amount && isTaxable(f) && isDay(f.date) && (() => {
           const r = rateOn(data.profile.tax, f.date);
           const tx = (amount * r.total) / 100;
