@@ -347,7 +347,8 @@ textarea.input { height: auto; min-height: 4.75rem; padding: 0.625rem 0.75rem; r
 .trow.total { font-weight: 700; border-bottom: 0; }
 .t-entries { grid-template-columns: 5.625rem minmax(0, 2fr) 7.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 4.75rem 6.875rem 4.25rem; min-width: 54rem; }
 .t-recent { grid-template-columns: 4.75rem minmax(0, 1fr) auto auto; padding: 0.5rem 0; border-bottom-color: var(--track); }
-.t-months { grid-template-columns: minmax(6.875rem, 1.3fr) repeat(5, minmax(5.625rem, 1fr)); min-width: 38rem; }
+.t-months { grid-template-columns: minmax(6.875rem, 1.3fr) repeat(4, minmax(5.625rem, 1fr)); min-width: 32.5rem; }
+.t-billed { grid-template-columns: minmax(6.875rem, 1.3fr) repeat(3, minmax(5.625rem, 1fr)); min-width: 26rem; }
 .t-recur { grid-template-columns: minmax(0, 1.8fr) 6.875rem minmax(0, 1.2fr) 6.875rem 6.25rem 4rem 4.25rem; min-width: 46rem; }
 .row-actions { display: flex; justify-content: flex-end; gap: 0.125rem; }
 .row-actions .icon-btn { width: 1.875rem; height: 1.875rem; }

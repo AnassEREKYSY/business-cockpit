@@ -228,6 +228,60 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
         </div>
       </div>
 
+      <div className="card" style={{ gap: '0.375rem' }}>
+        <div className="head">
+          <div>
+            <div className="card-title">{t('Invoiced per month')}</div>
+            <div className="small">{t('Every invoice, cashed in or not · 12 months to {month}', { month: fmtMonth(end, true) })}</div>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <div className="trow th t-billed"><span>{t('Month')}</span><span className="r">{t('Total invoiced')}</span><span className="r">{t('Cashed in')}</span><span className="r">{t('Waiting')}</span></div>
+          {table.map((x) => (
+            <div className="trow t-billed" key={x.k} style={{ color: x.r || x.w ? undefined : 'var(--faint)' }}>
+              <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{fmtMonth(x.k, true)}</span>
+              <span className="r" style={{ fontWeight: 700 }}>{m(x.r + x.w)}</span>
+              <span className="r" style={{ color: x.r ? 'var(--green)' : undefined }}>{m(x.r)}</span>
+              <span className="r" style={{ color: x.w ? 'var(--c-warn)' : 'var(--faint)' }}>{x.w ? m(x.w) : '—'}</span>
+            </div>
+          ))}
+          <div className="trow t-billed total">
+            <span>{table.length > 1 ? t('Total ({n} months)', { n: table.length }) : t('Total')}</span>
+            <span className="r">{m(tableTot.r + tableTot.w)}</span>
+            <span className="r">{m(tableTot.r)}</span>
+            <span className="r">{tableTot.w ? m(tableTot.w) : '—'}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ gap: '0.375rem' }}>
+        <div className="head">
+          <div>
+            <div className="card-title">{t('Cashed in per month')}</div>
+            <div className="small">{t('Only the money actually received, with expenses and what is left · 12 months to {month}', { month: fmtMonth(end, true) })}</div>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <div className="trow th t-months"><span>{t('Month')}</span><span className="r">{t('Cashed in')}</span><span className="r">{t('Expenses')}</span><span className="r">{t('Net')}</span><span className="r">{t('Margin')}</span></div>
+          {table.map((x) => (
+            <div className="trow t-months" key={x.k} style={{ color: x.r || x.c ? undefined : 'var(--faint)' }}>
+              <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{fmtMonth(x.k, true)}</span>
+              <span className="r" style={{ fontWeight: 700, color: x.r ? 'var(--green)' : undefined }}>{m(x.r)}</span>
+              <span className="r">{m(x.c)}</span>
+              <span className="r" style={{ fontWeight: 700, color: x.net < 0 ? 'var(--red)' : x.net > 0 ? 'var(--green)' : undefined }}>{m(x.net)}</span>
+              <span className="r" style={{ color: tone(x.rate) }}>{x.rate === null ? '—' : pct(x.rate)}</span>
+            </div>
+          ))}
+          <div className="trow t-months total">
+            <span>{table.length > 1 ? t('Total ({n} months)', { n: table.length }) : t('Total')}</span>
+            <span className="r">{m(tableTot.r)}</span>
+            <span className="r">{m(tableTot.c)}</span>
+            <span className="r" style={{ color: tableTot.r - tableTot.c < 0 ? 'var(--red)' : 'var(--green)' }}>{m(tableTot.r - tableTot.c)}</span>
+            <span className="r">{tableTot.r ? pct(((tableTot.r - tableTot.c) / tableTot.r) * 100) : '—'}</span>
+          </div>
+        </div>
+      </div>
+
       {unpaid.length > 0 && (
         <div className="card" style={{ gap: '0.5rem' }}>
           <div className="head">
@@ -460,33 +514,6 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
         </div>
       )}
 
-      <div className="card" style={{ gap: '0.375rem' }}>
-        <div className="head">
-          <div className="card-title">{t('Month by month')}</div>
-          <div className="small">{t('What comes in, what goes out, what’s left · 12 months to {month}', { month: fmtMonth(end, true) })}</div>
-        </div>
-        <div className="table-wrap">
-          <div className="trow th t-months"><span>{t('Month')}</span><span className="r">{t('Cashed in')}</span><span className="r">{t('Waiting')}</span><span className="r">{t('Expenses')}</span><span className="r">{t('Net')}</span><span className="r">{t('Margin')}</span></div>
-          {table.map((x) => (
-            <div className="trow t-months" key={x.k} style={{ color: x.r || x.w || x.c ? undefined : 'var(--faint)' }}>
-              <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{fmtMonth(x.k, true)}</span>
-              <span className="r">{m(x.r)}</span>
-              <span className="r" style={{ color: x.w ? undefined : 'var(--faint)' }}>{x.w ? m(x.w) : '—'}</span>
-              <span className="r">{m(x.c)}</span>
-              <span className="r" style={{ fontWeight: 700, color: x.net < 0 ? 'var(--red)' : x.net > 0 ? 'var(--green)' : undefined }}>{m(x.net)}</span>
-              <span className="r" style={{ color: tone(x.rate) }}>{x.rate === null ? '—' : pct(x.rate)}</span>
-            </div>
-          ))}
-          <div className="trow t-months total">
-            <span>{table.length > 1 ? t('Total ({n} months)', { n: table.length }) : t('Total')}</span>
-            <span className="r">{m(tableTot.r)}</span>
-            <span className="r">{tableTot.w ? m(tableTot.w) : '—'}</span>
-            <span className="r">{m(tableTot.c)}</span>
-            <span className="r" style={{ color: tableTot.r - tableTot.c < 0 ? 'var(--red)' : 'var(--green)' }}>{m(tableTot.r - tableTot.c)}</span>
-            <span className="r">{tableTot.r ? pct(((tableTot.r - tableTot.c) / tableTot.r) * 100) : '—'}</span>
-          </div>
-        </div>
-      </div>
       {editing?.entry && <EntryModal entry={editing.entry} data={data} update={update} onClose={() => setEditing(null)} />}
       {editing?.recurring && <RecurringModal item={editing.recurring} data={data} update={update} onClose={() => setEditing(null)} />}
     </section>
