@@ -210,6 +210,15 @@ const fr: Record<string, string> = {
   'Invoice date': 'Date de facture',
   'Cashed in on': 'Encaissé le',
 
+  '{p} on {amount}': '{p} sur {amount}',
+  'Wallet range': 'Période des wallets',
+  'Year {year}': 'Année {year}',
+  'Period shown': 'Période affichée',
+  'Since the start': 'Depuis le début',
+  '{year}, January to {month}': '{year}, de janvier à {month}',
+  'Still to receive (earlier invoices)': 'Encore à recevoir (factures antérieures)',
+  'excl. tax': 'HT',
+
   // Calculator
   Calculator: 'Calculatrice',
   'From any amount: excl. tax, VAT, incl. tax, contributions and what you keep.': 'À partir de n’importe quel montant : HT, TVA, TTC, cotisations et ce qu’il vous reste.',

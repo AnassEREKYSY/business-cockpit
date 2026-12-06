@@ -192,7 +192,7 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
         ))}
       </div>
 
-      <Wallets data={data} txns={txns} from={cutoff === '0000' ? firstMonthOf(txns, thisMonth) : cutoff} to={end} label={periodLabel} onEdit={(id) => { const entry = data.entries.find((x) => x.id === id); if (entry) setEditing({ entry }); }} />
+      <Wallets data={data} txns={txns} from={cutoff === '0000' ? firstMonthOf(txns, thisMonth) : cutoff} to={end} label={periodLabel} first={firstMonthOf(txns, thisMonth)} onEdit={(id) => { const entry = data.entries.find((x) => x.id === id); if (entry) setEditing({ entry }); }} />
 
       <div className="grid-2 stretch">
         <div className="card" style={{ gap: '1rem' }}>
