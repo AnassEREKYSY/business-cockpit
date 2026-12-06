@@ -333,7 +333,7 @@ function VatSection({ data, update }: { data: AppData; update: Update }) {
           </div>
           <div className="small">
             {start?.why === 'major' && start.crossing
-              ? t('Worked out from your turnover: the payment "{label}" of {date} took your {year} turnover to {total}, over the VAT threshold of {limit} (41 250 € cut in proportion to your days of activity since {startDate}). VAT applies from that payment on; everything before it stays without VAT.', {
+              ? t('Worked out from your turnover: the payment "{label}" of {date} took your {year} turnover to {total}, over the VAT threshold of {limit} (41 250 € cut in proportion to your days of activity since {startDate}). Invoices dated from that day carry VAT; earlier invoices stay without VAT, even when paid later. The VAT is due when the money comes in.', {
                   label: start.crossing.label, date: fmtDate(start.crossing.date), year: start.year, total: m(start.crossing.total), limit: m(start.limit), startDate: fmtDate(data.profile.tax.start),
                 })
               : start?.why === 'previous'

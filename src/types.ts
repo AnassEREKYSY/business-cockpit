@@ -59,7 +59,7 @@ export interface VatSettings {
   /** true: VAT starts on the day the turnover crosses the VAT franchise threshold, worked out from your revenue. */
   auto: boolean;
   /** First day VAT is charged when set by hand ('' = franchise en base, no VAT). Ignored when `auto`.
-   *  A paid line counts on the day the money arrived, an unpaid one on its invoice date. */
+   *  Invoices dated from that day carry VAT; it is due when the money arrives (services). */
   from: string;
   /** Standard rate in %. */
   rate: number;

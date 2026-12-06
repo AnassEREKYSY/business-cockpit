@@ -15,11 +15,9 @@ type Line = Pick<Txn, 'type' | 'date' | 'paidOn'> & { paid?: boolean };
 /** Day the money arrived ('' = not paid yet). Costs: their date. */
 export const cashDate = (t: Line): string => (t.type !== 'revenue' ? t.date : t.paid === false ? '' : t.paidOn || t.date);
 
-/** Day that decides a line's VAT: the cash date once paid, the invoice date while waiting. */
-export const vatDate = (t: Line): string => cashDate(t) || t.date;
-
-/** Money actually received (and costs), each dated on the day it was cashed. Waiting invoices are left out. */
-export function cashed(list: Txn[]): Txn[] {
+/** Money actually received (and costs), each dated on the day it was cashed. Waiting invoices are left out,
+ *  and so is money dated after `until` (YYYY-MM-DD) when given. */
+export function cashed(list: Txn[], until = ''): Txn[] {
   const out: Txn[] = [];
   for (const t of list) {
     if (t.type !== 'revenue') {
@@ -27,7 +25,7 @@ export function cashed(list: Txn[]): Txn[] {
       continue;
     }
     const d = cashDate(t);
-    if (!d) continue;
+    if (!d || (until && d > until)) continue;
     out.push(d === t.date ? t : { ...t, date: d, invoiceDate: t.date });
   }
   return out;

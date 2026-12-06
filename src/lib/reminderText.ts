@@ -69,7 +69,7 @@ export function bodyOf(r: Reminder, currency: string): string {
         : t('Your turnover this year has reached {p} % of the {limit} ceiling.', { p: r.pct ?? 0, limit: m(r.limit ?? 0) });
     case 'vat-limit':
       return r.pct === 100
-        ? t('Your turnover went over {limit}: VAT is due from that payment on. Cockpit now adds VAT from that date. Tell your tax office (SIE) and add VAT to your next invoices.', { limit: m(r.limit ?? 0) })
+        ? t('Your turnover went over {limit}: invoices from that day carry VAT. Cockpit adds it from that date. Tell your tax office (SIE) and add VAT to your invoices.', { limit: m(r.limit ?? 0) })
         : t('Your turnover this year has reached {p} % of the {limit} VAT threshold.', { p: r.pct ?? 0, limit: m(r.limit ?? 0) });
   }
 }

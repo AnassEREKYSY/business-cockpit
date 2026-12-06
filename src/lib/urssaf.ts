@@ -66,7 +66,7 @@ export function periods(tax: TaxSettings, fallbackStart: string, today = isoDate
 export function periodRows(data: AppData, today = isoDate()): PeriodRow[] {
   const tax = data.profile.tax;
   // Revenue counts on the day the money arrives: invoices still waiting are left out.
-  const txns = cashed(allTxns(data));
+  const txns = cashed(allTxns(data), today);
   const firstRevenue = txns.filter((x) => x.type === 'revenue').map((x) => x.date).sort()[0] ?? '';
   const list = periods(tax, firstRevenue ? `${firstRevenue.slice(0, 4)}-01-01` : '', today);
   // A payment goes to the period it was recorded for. One recorded for other dates (settings changed
