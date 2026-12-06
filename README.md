@@ -250,6 +250,11 @@ you mark it paid or done, then 3 days and 1 day before the deadline, on the day,
 for sales, 2026–2028) and the VAT franchise thresholds (37 500 € / 41 250 € for services), cut in proportion the year you
 start, with the year-end pace. You get a reminder at 80, 90 and 100 %.
 
+**Invoiced vs cashed in.** A revenue line has its invoice date and, once paid, the day the money arrived (**Cashed in on**,
+in its edit form; *Mark paid* sets today). Finances shows two wallets for the period: **Invoiced** (by invoice date, paid or
+not) and **Cashed in** (by the day the money arrived), each with excl. tax, VAT, incl. tax, URSSAF, CFP, income tax and net.
+URSSAF periods, VAT on services and the ceilings use the cash date. Run `supabase/migrations/20261206180000_entries_paid_on.sql`.
+
 **Calculator.** Finances has a simulator (excl. tax ↔ incl. tax ↔ net in your pocket, or day rate × days) and a plain
 calculator ("1000 + 20%" works like on a pocket calculator), next to the new charts.
 

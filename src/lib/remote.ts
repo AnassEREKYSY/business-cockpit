@@ -94,6 +94,7 @@ export function toRows(d: AppData, userId: string): Rows {
       id: e.id, date: e.date, time: e.time || '', label: e.label, type: e.type, category: e.category, amount: e.amount,
       project_id: pid(e.projectId), paid: e.paid, due: orNull(e.due), client_id: cid(e.clientId),
       vat_rate: e.vatRate ?? null,
+      paid_on: orNull(e.paidOn ?? ''),
     })),
     assets: d.assets.map((a: Asset) => ({
       id: a.id, account: a.account, name: a.name, symbol: a.symbol, isin: a.isin, kind: a.kind, currency: a.currency,
@@ -175,6 +176,7 @@ export function fromRows(r: { profile: Row | null } & Record<ListTable, Row[]>):
       category: str(x.category), amount: Number(x.amount), projectId: str(x.project_id),
       paid: x.paid !== false, due: str(x.due), clientId: str(x.client_id),
       vatRate: x.vat_rate == null ? null : Number(x.vat_rate),
+      paidOn: str(x.paid_on),
     })),
     timeEntries: r.time_entries.map((x) => ({
       id: str(x.id), projectId: str(x.project_id), taskId: str(x.task_id), date: str(x.date), minutes: Number(x.minutes ?? 0),
@@ -241,10 +243,11 @@ export function createSupabaseRepository(db: SupabaseClient, userId: string): Re
       investments: 'date', time_entries: 'date', assets: 'position', trades: 'date', asset_prices: 'date', properties: 'position',
       property_entries: 'date', subscriptions: 'position', tax_payments: 'period_end', tax_items: 'year',
     };
-    const [profile, probe, ...lists] = await Promise.all([
+    const [profile, probe, probeCash, ...lists] = await Promise.all([
       db.from('profiles').select('*').eq('user_id', userId).maybeSingle(),
       // The reminders table comes with the VAT columns (same migration): if it is missing, so are they.
       db.from('reminders').select('key').limit(1),
+      db.from('entries').select('paid_on').limit(1),
       ...LIST_TABLES.map((t) =>
         fetchAll(db, t, ORDER[t]).catch((e: DbError) => {
           // Table missing: the database was set up before this version and needs its update.
@@ -254,6 +257,8 @@ export function createSupabaseRepository(db: SupabaseClient, userId: string): Re
     ]);
     if (profile.error) throw profile.error;
     if (probe.error && (probe.error.code === 'PGRST205' || probe.error.code === '42P01')) throw new Error(SCHEMA_OUTDATED);
+    // The cash date column (entries.paid_on) comes with its own migration.
+    if (probeCash.error && (probeCash.error.code === '42703' || probeCash.error.code === 'PGRST204')) throw new Error(SCHEMA_OUTDATED);
     const raw = Object.fromEntries(LIST_TABLES.map((t, i) => [t, lists[i]])) as Record<ListTable, Row[]>;
     const empty = !profile.data && LIST_TABLES.every((t) => !raw[t].length);
     // Base comes from exactly what the UI will hold: a row normalize() drops is left alone in the DB.

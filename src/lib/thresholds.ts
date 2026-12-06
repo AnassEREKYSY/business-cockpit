@@ -1,6 +1,7 @@
 import type { AppData, TaxSettings } from '../types.js';
 import { daysBetween, iso } from './calendar.js';
 import { allTxns } from './finance.js';
+import { cashed } from './cash.js';
 import { isoDate } from './format.js';
 import { isTaxable } from './tax.js';
 
@@ -30,8 +31,8 @@ function prorata(tax: TaxSettings, year: number): number {
 /** Business turnover excl. tax cashed in during `year`, up to today. */
 export function turnover(data: AppData, year: number, today = isoDate()): number {
   const y = String(year);
-  return allTxns(data, new Date(today + 'T12:00:00'))
-    .filter((x) => x.paid !== false && isTaxable(x) && x.date.startsWith(y))
+  return cashed(allTxns(data, new Date(today + 'T12:00:00')))
+    .filter((x) => isTaxable(x) && x.date.startsWith(y))
     .reduce((a, x) => a + x.amount, 0);
 }
 
@@ -39,8 +40,8 @@ export function turnover(data: AppData, year: number, today = isoDate()): number
 export function crossedOn(data: AppData, year: number, limit: number, today = isoDate()): string {
   const y = String(year);
   let sum = 0;
-  const list = allTxns(data, new Date(today + 'T12:00:00'))
-    .filter((x) => x.paid !== false && isTaxable(x) && x.date.startsWith(y))
+  const list = cashed(allTxns(data, new Date(today + 'T12:00:00')))
+    .filter((x) => isTaxable(x) && x.date.startsWith(y))
     .sort((a, b) => a.date.localeCompare(b.date));
   for (const x of list) {
     sum += x.amount;
@@ -55,8 +56,8 @@ export type Crossing = { date: string; label: string; total: number };
 export function crossing(data: AppData, year: number, limit: number, today = isoDate()): Crossing | null {
   const y = String(year);
   let total = 0;
-  const list = allTxns(data, new Date(today + 'T12:00:00'))
-    .filter((x) => x.paid !== false && isTaxable(x) && x.date.startsWith(y))
+  const list = cashed(allTxns(data, new Date(today + 'T12:00:00')))
+    .filter((x) => isTaxable(x) && x.date.startsWith(y))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   for (const x of list) {
     total += x.amount;
@@ -90,7 +91,7 @@ export type VatStart = {
  *   - on 1 January of year N if the turnover of N-1 was over the higher threshold, or over the base
  *     threshold two years in a row (N-1 and N-2).
  * The year the business starts, the thresholds are cut in proportion to the days of activity.
- * Turnover = business revenue excl. tax actually received.
+ * Turnover = business revenue excl. tax actually received, on the day it was received.
  */
 export function vatStart(data: AppData, today = isoDate()): VatStart {
   const tax = data.profile.tax;

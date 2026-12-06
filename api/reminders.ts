@@ -58,6 +58,7 @@ async function loadUser(db: Db, profile: Row): Promise<{ data: AppData; state: M
     entries: entries.map((x) => ({
       id: str(x.id), date: str(x.date), label: str(x.label), type: str(x.type), category: str(x.category), amount: Number(x.amount ?? 0),
       projectId: str(x.project_id), paid: x.paid !== false, due: str(x.due), clientId: str(x.client_id), vatRate: x.vat_rate == null ? null : Number(x.vat_rate),
+      paidOn: str(x.paid_on),
     })),
     recurring: recurring.map((x) => ({
       id: str(x.id), label: str(x.label), type: str(x.type), category: str(x.category), amount: Number(x.amount ?? 0), frequency: str(x.frequency),

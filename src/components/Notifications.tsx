@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, tn } from '../lib/i18n';
+import { isoDate } from '../lib/format';
 import { markDone, markRead } from '../lib/reminderStore';
 import { bodyOf, linkOf, titleOf, whenOf } from '../lib/reminderText';
 import type { Notice, ReminderKind } from '../lib/reminders';
@@ -35,10 +36,10 @@ function useAct(data: AppData, update: Update, go: GoTo) {
         label: t('Mark paid'),
         run: () => {
           const e = data.entries.find((x) => x.id === n.ref);
-          update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === n.ref ? { ...x, paid: true, due: '' } : x)) }));
+          update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === n.ref ? { ...x, paid: true, paidOn: isoDate() } : x)) }));
           toast(<>{t('Marked paid:')} <b>{e?.label ?? n.label}</b></>, {
             tone: 'success',
-            undo: e ? () => update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: false, due: e.due } : x)) })) : undefined,
+            undo: e ? () => update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: false, paidOn: '' } : x)) })) : undefined,
           });
         },
       };
