@@ -45,17 +45,18 @@ eq('Marked paid: the URSSAF reminder stops', notices(paid, '2027-01-12').some((n
 
 // Automatic VAT start: a services micro-entreprise started on 8 April 2026, payments as received.
 const auto = normalizeTax({ activity: 'bnc', start: '2026-04-08', acreUntil: '2027-03-31' });
-const pay = (id: string, date: string, amount: number, paid = true) => entry(id, date, amount, { paid, label: id });
+// The real invoices: issued at month end, paid about 30 days later (date = invoice, paidOn = money in).
+const pay = (id: string, date: string, amount: number, paidOn = '') => entry(id, date, amount, { paid: !!paidOn, paidOn, label: id });
 const real: AppData = { ...emptyData(), profile: { ...emptyData().profile, tax: auto }, entries: [
-  pay('Avril 1', '2026-05-20', 3000), pay('Avril 2', '2026-06-03', 2600), pay('Mai', '2026-06-30', 6600), pay('Juin', '2026-07-31', 8800),
-  pay('Juillet', '2026-08-31', 8570), pay('Aout', '2026-10-01', 2370), pay('Septembre', '2026-11-02', 8665), pay('Octobre', '2026-11-30', 8650),
-  pay('Novembre', '2026-11-30', 7880, false),
+  pay('Avril 1', '2026-04-26', 3000, '2026-05-20'), pay('Avril 2', '2026-04-26', 2600, '2026-06-03'), pay('Mai', '2026-05-29', 6600, '2026-06-30'),
+  pay('Juin', '2026-07-30', 8800, '2026-07-31'), pay('Juillet', '2026-07-31', 8570, '2026-08-31'), pay('Aout', '2026-08-31', 2370, '2026-10-01'),
+  pay('Septembre', '2026-09-30', 8665, '2026-11-02'), pay('Octobre', '2026-10-30', 8650, '2026-11-30'), pay('Novembre', '2026-11-30', 7880),
 ] };
 eq('2026 thresholds cut to 268 days of activity', vatThresholds(auto, 2026), { base: 27534, major: 30288, prorata: 268 / 365 });
 const st = vatStart(real, '2026-12-06');
 eq('VAT starts with the payment that crossed 30 288 €', [st.from, st.why, st.crossing?.label, st.crossing?.total], ['2026-10-01', 'major', 'Aout', 31940]);
-eq('Before the crossing: no VAT', vatOn(real.entries.filter((e) => e.date < '2026-10-01'), effectiveTax(real, '2026-12-06')).vat, 0);
-eq('From the crossing: 20 % on what was received', vatRows(real, '2026-12-06').map((r) => [r.form, r.start, Math.round(r.collected.vat)]), [['CA12', '2026-10-01', 3937]]);
+eq('VAT only on invoices for work from 1 Oct (October, November), not August or September', real.entries.map((e) => vatOn([e], effectiveTax(real, '2026-12-06')).vat), [0, 0, 0, 0, 0, 0, 0, 1730, 1576]);
+eq('2026 CA12: VAT of what was received (October invoice, paid 30 Nov)', vatRows(real, '2026-12-06').map((r) => [r.form, r.start, Math.round(r.collected.vat)]), [['CA12', '2026-10-01', 1730]]);
 eq('Not crossed yet in August', vatStart(real, '2026-09-15').from, '');
 
 // Invoiced vs cashed in: invoice at month end, paid 30 days later.

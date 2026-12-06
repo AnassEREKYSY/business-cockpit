@@ -145,13 +145,13 @@ const fr: Record<string, string> = {
   'I typed the incl.-tax amount': 'J’ai saisi le montant TTC',
 
   'VAT due since {date}': 'TVA due depuis le {date}',
-  'Worked out from your turnover: the payment "{label}" of {date} took your {year} turnover to {total}, over the VAT threshold of {limit} (41 250 € cut in proportion to your days of activity since {startDate}). VAT applies from that payment on; everything before it stays without VAT.': 'Calculé d’après votre chiffre d’affaires : l’encaissement « {label} » du {date} a porté votre CA {year} à {total}, au-dessus du seuil de TVA de {limit} (41 250 € proratisés sur vos jours d’activité depuis le {startDate}). La TVA s’applique à partir de cet encaissement ; tout ce qui précède reste sans TVA.',
+  'Worked out from your turnover: the payment "{label}" of {date} took your {year} turnover to {total}, over the VAT threshold of {limit} (41 250 € cut in proportion to your days of activity since {startDate}). Invoices dated from that day carry VAT; earlier invoices stay without VAT, even when paid later. The VAT is due when the money comes in.': 'Calculé d’après votre chiffre d’affaires : l’encaissement « {label} » du {date} a porté votre CA {year} à {total}, au-dessus du seuil de TVA de {limit} (41 250 € proratisés sur vos jours d’activité depuis le {startDate}). Les factures datées à partir de ce jour portent la TVA ; les factures antérieures restent sans TVA, même payées après. La TVA est due à l’encaissement.',
   'Worked out from your turnover: in {year} it was over the VAT threshold ({limit}), so VAT applies from 1 January.': 'Calculé d’après votre chiffre d’affaires : en {year}, il a dépassé le seuil de TVA ({limit}), la TVA s’applique donc dès le 1er janvier.',
   'No VAT on your invoices (mention: "TVA non applicable, art. 293 B du CGI"). Cockpit watches your turnover: as soon as it goes over {major} this year, VAT starts automatically from that payment.': 'Pas de TVA sur vos factures (mention « TVA non applicable, art. 293 B du CGI »). Cockpit surveille votre chiffre d’affaires : dès qu’il dépasse {major} cette année, la TVA démarre automatiquement à partir de cet encaissement.',
   'VAT start': 'Début de la TVA',
   'From the threshold (auto)': 'Au franchissement du seuil (auto)',
   'Date by hand': 'Date manuelle',
-  'Your turnover went over {limit}: VAT is due from that payment on. Cockpit now adds VAT from that date. Tell your tax office (SIE) and add VAT to your next invoices.': 'Votre chiffre d’affaires a dépassé {limit} : la TVA est due à partir de cet encaissement. Cockpit ajoute désormais la TVA à partir de cette date. Prévenez votre SIE et facturez la TVA sur vos prochaines factures.',
+  'Your turnover went over {limit}: invoices from that day carry VAT. Cockpit adds it from that date. Tell your tax office (SIE) and add VAT to your invoices.': 'Votre chiffre d’affaires a dépassé {limit} : les factures à partir de ce jour portent la TVA. Cockpit l’ajoute à partir de cette date. Prévenez votre SIE et facturez la TVA.',
 
   // Finances
   'Not yours: paid back to the State · {ttc} incl. tax': 'Pas à vous : reversée à l’État · {ttc} TTC',

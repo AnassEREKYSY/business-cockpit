@@ -31,7 +31,7 @@ function prorata(tax: TaxSettings, year: number): number {
 /** Business turnover excl. tax cashed in during `year`, up to today. */
 export function turnover(data: AppData, year: number, today = isoDate()): number {
   const y = String(year);
-  return cashed(allTxns(data, new Date(today + 'T12:00:00')))
+  return cashed(allTxns(data, new Date(today + 'T12:00:00')), today)
     .filter((x) => isTaxable(x) && x.date.startsWith(y))
     .reduce((a, x) => a + x.amount, 0);
 }
@@ -40,7 +40,7 @@ export function turnover(data: AppData, year: number, today = isoDate()): number
 export function crossedOn(data: AppData, year: number, limit: number, today = isoDate()): string {
   const y = String(year);
   let sum = 0;
-  const list = cashed(allTxns(data, new Date(today + 'T12:00:00')))
+  const list = cashed(allTxns(data, new Date(today + 'T12:00:00')), today)
     .filter((x) => isTaxable(x) && x.date.startsWith(y))
     .sort((a, b) => a.date.localeCompare(b.date));
   for (const x of list) {
@@ -56,7 +56,7 @@ export type Crossing = { date: string; label: string; total: number };
 export function crossing(data: AppData, year: number, limit: number, today = isoDate()): Crossing | null {
   const y = String(year);
   let total = 0;
-  const list = cashed(allTxns(data, new Date(today + 'T12:00:00')))
+  const list = cashed(allTxns(data, new Date(today + 'T12:00:00')), today)
     .filter((x) => isTaxable(x) && x.date.startsWith(y))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   for (const x of list) {

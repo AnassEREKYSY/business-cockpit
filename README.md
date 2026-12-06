@@ -229,7 +229,7 @@ For local development, put `OPENAI_API_KEY` in `.env.local` (without the `VITE_`
 
 **VAT (Taxes › VAT).** By default Cockpit works out when VAT starts from your turnover received: the day it goes over the
 higher franchise threshold of the year (41 250 € for services, cut in proportion to your days of activity the year you start),
-VAT applies from that payment on; on 1 January if last year's turnover was over it. Before that, VAT is 0. You can also
+invoices for work from that day carry VAT (earlier invoices stay at 0, even if paid later), and the VAT is due when the money comes in; from 1 January if last year's turnover was over it. You can also
 switch to a date set by hand. From the start date, every business revenue line gets VAT on top (20 % by default). Amounts
 in Cockpit stay **excl. tax** (that is what URSSAF and the ceilings count); the edit form of a revenue line shows excl. tax,
 VAT and incl. tax, and lets one line have its own rate (0 % for a client abroad). The VAT tab lists your returns:
