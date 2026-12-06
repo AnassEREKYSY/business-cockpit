@@ -1,0 +1,51 @@
+// Unit check of VAT, deadlines and reminders. Run: npx tsx .e2e/reminders.test.ts
+import { nextWorkingDay, nthWorkingDayAfter } from '../src/lib/calendar';
+import { evaluate } from '../src/components/Calculator';
+import { notices, schedule, type Reminder } from '../src/lib/reminders';
+import { emptyData } from '../src/lib/store';
+import { normalizeTax } from '../src/lib/tax';
+import { deadlineOf } from '../src/lib/urssaf';
+import { vatOn, vatPeriods } from '../src/lib/vat';
+import type { AppData, Entry } from '../src/types';
+
+let fail = 0;
+const eq = (name: string, got: unknown, want: unknown) => {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) fail++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${JSON.stringify(got)}${ok ? '' : ' (want ' + JSON.stringify(want) + ')'}`);
+};
+
+eq('Q4 2026 URSSAF deadline moves off Sunday 31 Jan', deadlineOf('2026-12-31'), '2027-02-01');
+eq('Q3 2026 URSSAF deadline moves off Saturday 31 Oct (1 Nov holiday)', deadlineOf('2026-09-30'), '2026-11-02');
+eq('CA12 2026 due 2nd working day after 1 May', nthWorkingDayAfter('2027-05-01', 2), '2027-05-04');
+eq('Easter Monday 2027 is not a working day', nextWorkingDay('2027-03-29'), '2027-03-30');
+
+const tax = normalizeTax({ activity: 'bnc', start: '2026-04-01', acreUntil: '2027-03-31', vat: { from: '2026-11-01' } });
+const entry = (id: string, date: string, amount: number, extra: Partial<Entry> = {}): Entry => ({ id, date, label: id, type: 'revenue', category: 'Client work', amount, projectId: '', paid: true, due: '', clientId: '', vatRate: null, ...extra });
+const data: AppData = { ...emptyData(), profile: { ...emptyData().profile, tax }, entries: [entry('oct', '2026-10-15', 4000), entry('nov', '2026-11-20', 5000), entry('abroad', '2026-12-02', 1000, { vatRate: 0 }), entry('dec', '2026-12-10', 3000, { paid: false })] };
+
+eq('VAT only from the November invoice, not on 0 % lines', vatOn(data.entries, tax), { base: 8000, vat: 1600, ttc: 9600, lines: 2 });
+eq('VAT periods: CA12 for 2026, then quarterly CA3', vatPeriods(tax, '2027-04-10').map((p) => `${p.form} ${p.start}→${p.end} due ${p.deadline}`), [
+  'CA12 2026-11-01→2026-12-31 due 2027-05-04',
+  'CA3 2027-01-01→2027-03-31 due 2027-04-19',
+  'CA3 2027-04-01→2027-06-30 due 2027-07-19',
+]);
+
+const r: Reminder = { key: 'urssaf:2026-12-31', kind: 'urssaf', opens: '2027-01-01', deadline: '2027-02-01', amount: 0, label: '' };
+eq('URSSAF reminder schedule (every 7 days, D-3, D-1, D, then late)', schedule(r, 7, '2027-02-16').map((x) => `${x.date.slice(5)} ${x.stage}`), [
+  '01-01 open', '01-08 reminder', '01-15 reminder', '01-22 reminder', '01-29 soon', '01-31 last-day', '02-01 today', '02-08 late', '02-15 late',
+]);
+const on = (today: string) => notices(data, today).map((n) => `${n.kind}:${n.stage}`);
+eq('12 Jan 2027: Q4 URSSAF reminder, December invoice overdue (30-day term)', on('2027-01-12').filter((x) => !x.startsWith('urssaf:late')), ['invoice:late', 'urssaf:reminder']);
+const paid: AppData = { ...data, taxPayments: [{ id: 'p', kind: 'urssaf', periodStart: '2026-10-01', periodEnd: '2026-12-31', revenue: 0, amount: 0, paidOn: '2027-01-10', notes: '' }] };
+eq('Marked paid: the URSSAF reminder stops', notices(paid, '2027-01-12').some((n) => n.key === 'urssaf:2026-12-31'), false);
+
+eq('calculator: 1000 + 20%', evaluate('1000 + 20%'), 1200);
+eq('calculator: (1 200,5 − 200) × 2', evaluate('(1 200,5 − 200) × 2'), 2001);
+eq('calculator: rejects junk', evaluate('2+*3'), null);
+
+if (fail) {
+  console.log(`\n${fail} failed`);
+  process.exit(1);
+}
+console.log('\nall passed');

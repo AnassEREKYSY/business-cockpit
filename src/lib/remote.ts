@@ -93,6 +93,7 @@ export function toRows(d: AppData, userId: string): Rows {
     entries: d.entries.map((e: Entry) => ({
       id: e.id, date: e.date, time: e.time || '', label: e.label, type: e.type, category: e.category, amount: e.amount,
       project_id: pid(e.projectId), paid: e.paid, due: orNull(e.due), client_id: cid(e.clientId),
+      vat_rate: e.vatRate ?? null,
     })),
     assets: d.assets.map((a: Asset) => ({
       id: a.id, account: a.account, name: a.name, symbol: a.symbol, isin: a.isin, kind: a.kind, currency: a.currency,
@@ -114,7 +115,7 @@ export function toRows(d: AppData, userId: string): Rows {
       start: x.start, end: orNull(x.end), payment: x.payment, notes: x.notes, color: x.color, position: x.position,
     })),
     tax_payments: d.taxPayments.map((x: TaxPayment) => ({
-      id: x.id, period_start: x.periodStart, period_end: x.periodEnd, revenue: x.revenue, amount: x.amount, paid_on: orNull(x.paidOn), notes: x.notes,
+      id: x.id, kind: x.kind, period_start: x.periodStart, period_end: x.periodEnd, revenue: x.revenue, amount: x.amount, paid_on: orNull(x.paidOn), notes: x.notes,
     })),
     tax_items: d.taxItems.map((x: TaxItem) => ({
       id: x.id, scope: x.scope, year: x.year, name: x.name, source: x.source, base: x.base, rate: x.rate, withheld: x.withheld,
@@ -173,6 +174,7 @@ export function fromRows(r: { profile: Row | null } & Record<ListTable, Row[]>):
       id: str(x.id), date: str(x.date), time: str(x.time), label: str(x.label), type: str(x.type) as Entry['type'],
       category: str(x.category), amount: Number(x.amount), projectId: str(x.project_id),
       paid: x.paid !== false, due: str(x.due), clientId: str(x.client_id),
+      vatRate: x.vat_rate == null ? null : Number(x.vat_rate),
     })),
     timeEntries: r.time_entries.map((x) => ({
       id: str(x.id), projectId: str(x.project_id), taskId: str(x.task_id), date: str(x.date), minutes: Number(x.minutes ?? 0),
@@ -209,7 +211,7 @@ export function fromRows(r: { profile: Row | null } & Record<ListTable, Row[]>):
       dueAmount: x.due_amount == null ? null : Number(x.due_amount), dueDate: str(x.due_date), paid: Number(x.paid ?? 0), paidOn: str(x.paid_on), notes: str(x.notes),
     })),
     taxPayments: r.tax_payments.map((x) => ({
-      id: str(x.id), periodStart: str(x.period_start), periodEnd: str(x.period_end), revenue: Number(x.revenue ?? 0), amount: Number(x.amount ?? 0),
+      id: str(x.id), kind: (str(x.kind) === 'vat' ? 'vat' : 'urssaf') as TaxPayment['kind'], periodStart: str(x.period_start), periodEnd: str(x.period_end), revenue: Number(x.revenue ?? 0), amount: Number(x.amount ?? 0),
       paidOn: str(x.paid_on), notes: str(x.notes),
     })),
     propertyEntries: r.property_entries.map((x) => ({
@@ -239,8 +241,10 @@ export function createSupabaseRepository(db: SupabaseClient, userId: string): Re
       investments: 'date', time_entries: 'date', assets: 'position', trades: 'date', asset_prices: 'date', properties: 'position',
       property_entries: 'date', subscriptions: 'position', tax_payments: 'period_end', tax_items: 'year',
     };
-    const [profile, ...lists] = await Promise.all([
+    const [profile, probe, ...lists] = await Promise.all([
       db.from('profiles').select('*').eq('user_id', userId).maybeSingle(),
+      // The reminders table comes with the VAT columns (same migration): if it is missing, so are they.
+      db.from('reminders').select('key').limit(1),
       ...LIST_TABLES.map((t) =>
         fetchAll(db, t, ORDER[t]).catch((e: DbError) => {
           // Table missing: the database was set up before this version and needs its update.
@@ -249,6 +253,7 @@ export function createSupabaseRepository(db: SupabaseClient, userId: string): Re
       ),
     ]);
     if (profile.error) throw profile.error;
+    if (probe.error && (probe.error.code === 'PGRST205' || probe.error.code === '42P01')) throw new Error(SCHEMA_OUTDATED);
     const raw = Object.fromEntries(LIST_TABLES.map((t, i) => [t, lists[i]])) as Record<ListTable, Row[]>;
     const empty = !profile.data && LIST_TABLES.every((t) => !raw[t].length);
     // Base comes from exactly what the UI will hold: a row normalize() drops is left alone in the DB.

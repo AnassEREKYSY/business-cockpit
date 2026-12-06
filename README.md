@@ -225,6 +225,45 @@ Cockpit has already loaded (`src/assistant/run.ts`), with the same calculations 
 same save as any edit. Only the question and the results the tools return are sent to OpenAI, never your whole database.
 For local development, put `OPENAI_API_KEY` in `.env.local` (without the `VITE_` prefix, so it never reaches the browser).
 
+## VAT, reminders and ceilings
+
+**VAT (Taxes › VAT).** While you are in the *franchise en base*, nothing changes. Once you lose it, set **VAT charged from**
+(for example 1 November 2026): every business revenue line dated from that day gets VAT on top (20 % by default). Amounts
+in Cockpit stay **excl. tax** (that is what URSSAF and the ceilings count); the edit form of a revenue line shows excl. tax,
+VAT and incl. tax, and lets one line have its own rate (0 % for a client abroad). The VAT tab lists your returns:
+
+- 2026: one yearly **CA12**, due **4 May 2027**, with no instalments the first year;
+- from 2027 the régime simplifié is abolished: a **CA3 every quarter** (or every month), due mid-month after the period on
+  the day shown in your espace professionnel (set it in the VAT settings; 19 by default).
+
+With "When paid (services)", VAT counts once the invoice is marked paid, like URSSAF.
+
+**Reminders.** The bell (top right) and the *Admin to do* card on the Overview list what needs you: URSSAF declarations
+(from the 1st of the month after the period, with the deadline moved to the next working day: Q4 2026 is due 1 Feb 2027),
+VAT returns, unpaid invoices (from their due date, or after the payment term of the settings), other taxes two weeks before
+their due date, the income tax return in spring, and the ceilings. A reminder comes back every 7 days (configurable) until
+you mark it paid or done, then 3 days and 1 day before the deadline, on the day, and every week once late.
+
+**Ceilings.** Taxes › Business shows your turnover against the micro-entreprise ceiling (83 600 € for services, 203 100 €
+for sales, 2026–2028) and the VAT franchise thresholds (37 500 € / 41 250 € for services), cut in proportion the year you
+start, with the year-end pace. You get a reminder at 80, 90 and 100 %.
+
+**Calculator.** Finances has a simulator (excl. tax ↔ incl. tax ↔ net in your pocket, or day rate × days) and a plain
+calculator ("1000 + 20%" works like on a pocket calculator), next to the new charts.
+
+To turn it on:
+
+1. In the database, run `supabase/migrations/20261206120000_vat_reminders.sql` (VAT columns and the `reminders` table).
+2. Reminders by **email** (optional, the app reminders work without it): create a free account on [resend.com](https://resend.com)
+   and an API key. In Vercel → Settings → Environment Variables, add:
+   - `RESEND_API_KEY`: the Resend key;
+   - `SUPABASE_SERVICE_ROLE_KEY`: Supabase → Project Settings → API Keys → **secret** key (server only, never with a `VITE_` prefix);
+   - `CRON_SECRET`: any long random string (Vercel sends it to the daily job);
+   - optional `NOTIFY_FROM` (e.g. `Cockpit <cockpit@your-domain.com>` once your domain is verified in Resend; without it, Resend's
+     test sender only delivers to the email of your Resend account), `NOTIFY_LANG` (`fr` by default), `APP_URL`.
+3. Redeploy. `vercel.json` runs `api/reminders.ts` every day at 07:00 UTC (8:00 in Paris in winter). In Taxes › Business →
+   *Reminders & notifications*, click **Send a test email**.
+
 ## For developers
 
 Requirements: Node.js 22.12 or later.
@@ -232,7 +271,7 @@ Requirements: Node.js 22.12 or later.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # unit tests (task ordering and archiving)
+npm test           # unit tests (task ordering, VAT, deadlines, reminders, calculator)
 npm run build
 ```
 

@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "tsx .e2e/place.test.ts"
+    "test": "tsx .e2e/place.test.ts && tsx .e2e/reminders.test.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.108",

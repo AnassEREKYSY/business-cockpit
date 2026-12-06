@@ -3,6 +3,7 @@ import { Readable } from 'node:stream'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { POST as assistant } from './api/assistant.ts'
 import { handle } from './api/quote.ts'
+import { POST as reminders } from './api/reminders.ts'
 
 /** Serves /api/quote during `npm run dev`, like the Vercel function does in production. */
 const quotes = (): Plugin => ({
@@ -48,7 +49,29 @@ const assistantApi = (): Plugin => ({
   },
 })
 
+/** Serves /api/reminders during `npm run dev` (the "Send a test email" button). */
+const remindersApi = (): Plugin => ({
+  name: 'cockpit-reminders',
+  configureServer(server) {
+    server.middlewares.use('/api/reminders', (req, res) => {
+      const headers = new Headers()
+      for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
+      void reminders(new Request('http://localhost' + (req.originalUrl ?? '/api/reminders'), { method: 'POST', headers })).then(
+        async (r) => {
+          res.statusCode = r.status
+          res.setHeader('Content-Type', 'application/json')
+          res.end(await r.text())
+        },
+        (e: unknown) => {
+          res.statusCode = 500
+          res.end(String(e))
+        },
+      )
+    })
+  },
+})
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), quotes(), assistantApi()],
+  plugins: [react(), quotes(), assistantApi(), remindersApi()],
 })

@@ -3,6 +3,8 @@ import { EntryModal, newEntry } from './components/MoneyForms';
 import { Palette, type Command } from './components/Palette';
 import { TaskModal, newTask } from './components/TaskModal';
 import { useToast } from './components/Toast';
+import { NotificationBell, type GoTo } from './components/Notifications';
+import { useReminders } from './lib/reminderStore';
 import { Avatar, BrandMark, IconClients, IconData, IconFinance, IconOverview, IconPlus, IconProjects, IconSearch, IconStop, IconWealth, IconRepeat, IconTax, ThemeMini, ThemeSwitch } from './components/ui';
 import { SCHEMA_OUTDATED } from './lib/remote';
 import { unpaidInvoices } from './lib/stats';
@@ -72,6 +74,7 @@ export default function App({ repo, account }: { repo: Repository; account?: Acc
   // Forms opened from the palette or a keyboard shortcut, wherever you are.
   const [modal, setModal] = useState<{ task?: Task; project?: Project; entry?: Entry } | null>(null);
   const running = data ? runningEntry(data) : undefined;
+  const reminders = useReminders(data);
   const now = useNow(!!running);
   const signOut = account
     ? async () => {
@@ -105,6 +108,18 @@ export default function App({ repo, account }: { repo: Repository; account?: Acc
     window.scrollTo({ top: 0 });
   };
   const setPage = (p: Page) => go(p);
+  // Reminders open the right tab of the Taxes page (or Finances).
+  const goTo: GoTo = (where) => {
+    if (where === 'fin') return go('fin');
+    const tab = where === 'vat' ? 'vat' : where === 'personal' ? 'personal' : 'business';
+    try {
+      localStorage.setItem('cockpit.taxesTab', tab);
+    } catch {
+      /* not remembered */
+    }
+    go('taxes');
+    window.dispatchEvent(new CustomEvent('cockpit:taxes-tab', { detail: tab }));
+  };
   const openProject = (id: string) => go('projects', id);
   const searchTasks = () => {
     if (route.page !== 'overview') go('overview');
@@ -270,6 +285,7 @@ export default function App({ repo, account }: { repo: Repository; account?: Acc
               <span className="search-label">{t('Search…')}</span>
               <kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
             </button>
+            <NotificationBell list={reminders.list} unread={reminders.unread} data={data} update={update} go={goTo} />
             <LangSwitch />
             <ThemeMini dark={resolved(pref) === 'dark'} onToggle={(o) => setTheme(resolved(pref) === 'dark' ? 'light' : 'dark', o)} />
             <UserMenu
@@ -327,13 +343,13 @@ export default function App({ repo, account }: { repo: Repository; account?: Acc
         )}
 
         <div className="page" key={page + route.projectId + lang}>
-        {page === 'overview' && <OverviewPage data={data} update={update} openProject={openProject} goFinances={() => setPage('fin')} />}
+        {page === 'overview' && <OverviewPage data={data} update={update} openProject={openProject} goFinances={() => setPage('fin')} notices={reminders.list} goTo={goTo} />}
         {page === 'projects' && (
           <ProjectsPage data={data} update={update} projectId={route.projectId} openProject={openProject} back={() => setPage('projects')} />
         )}
         {page === 'fin' && <FinancesPage data={data} update={update} openProject={openProject} goToData={() => setPage('data')} />}
         {page === 'clients' && <ClientsPage data={data} update={update} openProject={openProject} />}
-        {page === 'taxes' && <TaxesPage data={data} update={update} />}
+        {page === 'taxes' && <TaxesPage data={data} update={update} notices={reminders.list} goTo={goTo} />}
         {page === 'subs' && <SubscriptionsPage data={data} update={update} />}
         {page === 'wealth' && <WealthPage data={data} update={update} />}
         {page === 'data' && <DataPage data={data} update={update} account={session} />}

@@ -1,4 +1,4 @@
-import type { TaxActivity, TaxSettings, Txn } from '../types';
+import type { NotifySettings, TaxActivity, TaxSettings, Txn, VatSettings } from '../types.js';
 
 /*
  * Micro-entreprise (France) contributions on revenue, 2026 rates, as % of what is cashed in:
@@ -14,10 +14,54 @@ export const TAX_PRESETS: Record<Exclude<TaxActivity, 'custom'>, { label: string
   bic_sales: { label: 'BIC · sales of goods (vente)', social: 12.3, acre: 6.2, cfp: 0.1, vl: 1.0 },
 };
 
+export const DEFAULT_VAT: VatSettings = { from: '', rate: 20, basis: 'cash', day: 19, monthly: false };
+export const DEFAULT_NOTIFY: NotifySettings = { email: true, every: 7, term: 30, dept: '', to: '' };
+
 /** BNC (profession libérale non réglementée), started in April 2026 with ACRE (50 %, to 31 March 2027) and the versement libératoire. */
 export const DEFAULT_TAX: TaxSettings = {
   activity: 'bnc', start: '2026-04-01', acreUntil: '2027-03-31', ...pick(TAX_PRESETS.bnc), period: 'quarter', firstEnd: '',
+  vat: { ...DEFAULT_VAT }, notify: { ...DEFAULT_NOTIFY },
 };
+
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const rate = (v: unknown, fallback: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 1000) / 1000 : fallback;
+};
+const int = (v: unknown, min: number, max: number, fallback: number) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+};
+const ACTIVITIES = ['bic_services', 'bnc', 'bic_sales', 'custom'];
+
+/** Tax settings with every field filled and a fixed key order (the sync compares them as JSON). */
+export function normalizeTax(v: unknown): TaxSettings {
+  const t = (v && typeof v === 'object' ? v : {}) as Partial<TaxSettings>;
+  const d = DEFAULT_TAX;
+  const vat = (t.vat && typeof t.vat === 'object' ? t.vat : {}) as Partial<VatSettings>;
+  const n = (t.notify && typeof t.notify === 'object' ? t.notify : {}) as Partial<NotifySettings>;
+  return {
+    activity: ACTIVITIES.includes(t.activity as string) ? (t.activity as TaxSettings['activity']) : d.activity,
+    start: t.start === '' ? '' : isDay(t.start) ? t.start : d.start,
+    acreUntil: t.acreUntil === '' ? '' : isDay(t.acreUntil) ? t.acreUntil : d.acreUntil,
+    social: rate(t.social, d.social), acre: rate(t.acre, d.acre), cfp: rate(t.cfp, d.cfp), vl: rate(t.vl, d.vl),
+    period: t.period === 'month' ? 'month' : 'quarter', firstEnd: isDay(t.firstEnd) ? t.firstEnd : '',
+    vat: {
+      from: isDay(vat.from) ? vat.from : '',
+      rate: rate(vat.rate, DEFAULT_VAT.rate),
+      basis: vat.basis === 'invoice' ? 'invoice' : 'cash',
+      day: int(vat.day, 1, 28, DEFAULT_VAT.day),
+      monthly: vat.monthly === true,
+    },
+    notify: {
+      email: n.email !== false,
+      every: int(n.every, 1, 31, DEFAULT_NOTIFY.every),
+      term: int(n.term, 0, 120, DEFAULT_NOTIFY.term),
+      dept: typeof n.dept === 'string' ? n.dept.trim().toUpperCase().slice(0, 3) : '',
+      to: typeof n.to === 'string' ? n.to.trim().slice(0, 200) : '',
+    },
+  };
+}
 
 function pick(p: { social: number; acre: number; cfp: number; vl: number }) {
   return { social: p.social, acre: p.acre, cfp: p.cfp, vl: p.vl };

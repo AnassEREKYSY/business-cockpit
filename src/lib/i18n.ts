@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react';
-import frApp from '../i18n/fr-app';
-import frAssistant from '../i18n/fr-assistant';
-import frMoney from '../i18n/fr-money';
-import frOverview from '../i18n/fr-overview';
-import frProjects from '../i18n/fr-projects';
-import frSubs from '../i18n/fr-subs';
-import frTaxes from '../i18n/fr-taxes';
-import frWealth from '../i18n/fr-wealth';
+import frApp from '../i18n/fr-app.js';
+import frAssistant from '../i18n/fr-assistant.js';
+import frMoney from '../i18n/fr-money.js';
+import frOverview from '../i18n/fr-overview.js';
+import frProjects from '../i18n/fr-projects.js';
+import frSubs from '../i18n/fr-subs.js';
+import frTaxes from '../i18n/fr-taxes.js';
+import frWealth from '../i18n/fr-wealth.js';
+import frReminders from '../i18n/fr-reminders.js';
 
 /*
  * Two languages: English (default) and French. Texts are written in English in the code and wrapped
@@ -18,7 +19,7 @@ import frWealth from '../i18n/fr-wealth';
 export type Lang = 'en' | 'fr';
 
 const KEY = 'cockpit-lang';
-const FR: Record<string, string> = { ...frApp, ...frOverview, ...frProjects, ...frMoney, ...frWealth, ...frSubs, ...frTaxes, ...frAssistant };
+const FR: Record<string, string> = { ...frApp, ...frOverview, ...frProjects, ...frMoney, ...frWealth, ...frSubs, ...frTaxes, ...frAssistant, ...frReminders };
 
 function read(): Lang {
   try {
@@ -33,6 +34,11 @@ const listeners = new Set<() => void>();
 if (typeof document !== 'undefined') document.documentElement.lang = current;
 
 export const getLang = () => current;
+
+/** Sets the language without touching the page or the saved choice (server-side emails). */
+export function setLangQuiet(l: Lang) {
+  current = l;
+}
 
 export function setLang(l: Lang) {
   if (l === current) return;

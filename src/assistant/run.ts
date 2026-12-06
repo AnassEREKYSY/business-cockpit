@@ -286,7 +286,7 @@ const readers: { [K in ReadToolName]: (d: AppData, input: Input<(typeof readTool
     const rows = periodRows(d, today).filter((r) => r.status !== 'upcoming');
     const late = rows.filter((r) => r.status === 'late');
     const next = late[0] ?? rows.find((r) => r.status === 'due') ?? rows.find((r) => r.status === 'open');
-    const paidThisYear = d.taxPayments.filter((p) => (p.paidOn || p.periodEnd).startsWith(y));
+    const paidThisYear = d.taxPayments.filter((p) => p.kind !== 'vat' && (p.paidOn || p.periodEnd).startsWith(y));
     const yearRows = rows.filter((r) => r.end.startsWith(y) || r.start.startsWith(y));
     const now = rateOn(tax, today);
     const fx = fxRates(d, {});
@@ -506,7 +506,7 @@ const preparers: { [K in ActionToolName]: (d: AppData, input: Input<(typeof acti
     if (row.payment) throw new ToolError(`This period is already recorded as paid (${r2(row.payment.amount)} on ${row.payment.paidOn || row.end}).`);
     if (row.start > isoDate()) throw new ToolError('This period has not started yet.');
     const p: TaxPayment = {
-      id: uid(), periodStart: row.start, periodEnd: row.end, revenue: r2(row.estimate.gross),
+      id: uid(), kind: 'urssaf', periodStart: row.start, periodEnd: row.end, revenue: r2(row.estimate.gross),
       amount: r2(amount ?? row.estimate.total), paidOn: paidOn ?? isoDate(), notes: '',
     };
     const cur = d.profile.currency || 'EUR';
