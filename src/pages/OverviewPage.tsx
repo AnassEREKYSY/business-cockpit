@@ -1,3 +1,6 @@
+import { RemindersCard } from '../components/Compliance';
+import type { GoTo } from '../components/Notifications';
+import type { Notice } from '../lib/reminders';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useConfirm } from '../components/Confirm';
 import { DatePicker } from '../components/Calendar';
@@ -54,11 +57,13 @@ export type BoardFilter = {
 };
 const NO_FILTER: BoardFilter = { q: '', clientId: '', projectId: '', due: 'all', priority: 'any' };
 
-export default function OverviewPage({ data, update, openProject, goFinances }: {
+export default function OverviewPage({ data, update, openProject, goFinances, notices, goTo }: {
   data: AppData;
   update: Update;
   openProject: (id: string) => void;
   goFinances: () => void;
+  notices: Notice[];
+  goTo: GoTo;
 }) {
   const [filter, setFilter] = useState<BoardFilter>(NO_FILTER);
   const [editing, setEditing] = useState<Task | null>(null);
@@ -70,6 +75,7 @@ export default function OverviewPage({ data, update, openProject, goFinances }: 
   return (
     <>
       <Dashboard data={data} openTask={setEditing} openProject={openProject} showOnBoard={showOnBoard} goFinances={goFinances} />
+      <RemindersCard notices={notices} data={data} update={update} go={goTo} />
       <Projects data={data} update={update} openProject={openProject} />
       <Board data={data} update={update} filter={filter} setFilter={setFilter} onEdit={setEditing} sectionRef={boardRef} />
       {editing && <TaskModal task={editing} data={data} onClose={() => setEditing(null)} update={update} />}

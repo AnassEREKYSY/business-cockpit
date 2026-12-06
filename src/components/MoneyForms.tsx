@@ -10,6 +10,7 @@ import { removeRow } from '../lib/undo';
 import { uid } from '../lib/format';
 import { ClientSelect, ProjectSelect } from './pickers';
 import { isTaxable, rateOn } from '../lib/tax';
+import { vatRateOf } from '../lib/vat';
 import { pct } from '../lib/format';
 import { Select } from './Select';
 import { Field, Modal, Seg } from './ui';
@@ -121,6 +122,16 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
   const projects = data.projects.filter((p) => p.status !== 'Done' || p.id === f.projectId);
   const revenue = f.type === 'revenue';
   const projectClient = (id: string) => data.projects.find((p) => p.id === id)?.clientId ?? '';
+  const vatS = data.profile.tax.vat;
+  // VAT applies to business revenue from the VAT start date, unless the line has its own rate.
+  const showVat = revenue && isTaxable(f) && (!!vatS.from || (f.vatRate !== null && f.vatRate !== undefined));
+  const autoRate = isDay(f.date) && vatS.from && f.date >= vatS.from ? vatS.rate : 0;
+  const vatR = isDay(f.date) ? vatRateOf({ ...f, amount: amount ?? 0 }, data.profile.tax) : 0;
+  const vatOptions = [
+    { value: 'auto', label: t('Automatic ({p})', { p: pct(autoRate) }) },
+    ...[20, 10, 5.5].filter((x) => x !== autoRate).map((x) => ({ value: String(x), label: pct(x) })),
+    { value: '0', label: t('0 % · exempt or client abroad') },
+  ];
 
   const save = () => {
     if (!valid || !amount) return;
@@ -173,6 +184,11 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
           <Field label={t('Amount excl. tax ({currency})', { currency: data.profile.currency })}>
             <input className="input" inputMode="decimal" autoFocus={creating} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="0" />
           </Field>
+          {showVat && (
+            <Field label={t('VAT')}>
+              <Select value={f.vatRate === null || f.vatRate === undefined ? 'auto' : String(f.vatRate)} onChange={(v) => setF({ ...f, vatRate: v === 'auto' ? null : Number(v) })} options={vatOptions} ariaLabel={t('VAT')} />
+            </Field>
+          )}
           {revenue && (
             <Field label={t('Payment')}>
               <Seg label={t('Payment')} value={f.paid ? 'paid' : 'unpaid'} onChange={(v) => setF({ ...f, paid: v === 'paid' })} options={[['paid', t('Paid')], ['unpaid', t('Waiting')]]} />
@@ -198,6 +214,19 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
             </div>
           );
         })()}
+        {amount && showVat && vatR > 0 && (
+          <div className="tax-preview vat">
+            <span>{t('Excl. tax')}</span>
+            <b>{money(amount, data.profile.currency)}</b>
+            <span>{t('VAT {p}', { p: pct(vatR) })}</span>
+            <b>+ {money((amount * vatR) / 100, data.profile.currency)}</b>
+            <span>{t('Incl. tax (to invoice)')}</span>
+            <b>{money(amount * (1 + vatR / 100), data.profile.currency)}</b>
+            <button type="button" className="link-btn small" title={t('Turn the amount typed into the amount excl. tax')} onClick={() => setF({ ...f, amount: String(Math.round((amount / (1 + vatR / 100)) * 100) / 100) })}>
+              {t('I typed the incl.-tax amount')}
+            </button>
+          </div>
+        )}
         {amount && f.type === 'revenue' && !isTaxable(f) && <div className="small">{t('Not business turnover: no URSSAF contributions are counted on this category.')}</div>}
         <div className="modal-foot">
           {creating ? <span /> : <button className="btn sm danger" type="button" onClick={remove}>{t('Delete')}</button>}

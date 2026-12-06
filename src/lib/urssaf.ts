@@ -1,7 +1,8 @@
-import type { AppData, TaxPayment, TaxSettings } from '../types';
-import { allTxns } from './finance';
-import { isoDate } from './format';
-import { taxesOn, type TaxBreakdown } from './tax';
+import type { AppData, TaxPayment, TaxSettings } from '../types.js';
+import { allTxns } from './finance.js';
+import { isoDate } from './format.js';
+import { taxesOn, type TaxBreakdown } from './tax.js';
+import { nextWorkingDay } from './calendar.js';
 
 /*
  * URSSAF calendar for a micro-entreprise. Revenue cashed in during a period is declared, and the
@@ -33,10 +34,10 @@ const nextDay = (iso: string) => {
   d.setDate(d.getDate() + 1);
   return isoDate(d);
 };
-/** Payment deadline of a period: last day of the month after it ends. */
+/** Payment deadline of a period: last day of the month after it ends, moved to the next working day. */
 export function deadlineOf(end: string): string {
   const [y, m] = parts(end);
-  return m === 12 ? lastDay(y + 1, 1) : lastDay(y, m + 1);
+  return nextWorkingDay(m === 12 ? lastDay(y + 1, 1) : lastDay(y, m + 1));
 }
 /** Default end of the first period: end of the quarter (or month) the business started in. */
 export function firstEndFor(start: string, period: TaxSettings['period']): string {
@@ -71,14 +72,15 @@ export function periodRows(data: AppData, today = isoDate()): PeriodRow[] {
   // since) goes to the period holding its start date, if that one has none.
   const byPeriod = new Map<number, TaxPayment>();
   const used = new Set<string>();
+  const payments = data.taxPayments.filter((x) => x.kind !== 'vat');
   list.forEach((p, i) => {
-    const hit = data.taxPayments.find((x) => x.periodEnd === p.end && x.periodStart >= p.start);
+    const hit = payments.find((x) => x.periodEnd === p.end && x.periodStart >= p.start);
     if (hit) {
       byPeriod.set(i, hit);
       used.add(hit.id);
     }
   });
-  for (const x of data.taxPayments) {
+  for (const x of payments) {
     if (used.has(x.id)) continue;
     const i = list.findIndex((p) => x.periodStart >= p.start && x.periodStart <= p.end);
     if (i >= 0 && !byPeriod.has(i)) {

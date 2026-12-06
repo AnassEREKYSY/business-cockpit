@@ -1,4 +1,4 @@
-import { getLang, locale } from './i18n';
+import { getLang, locale } from './i18n.js';
 
 const FR_SHORT = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
 

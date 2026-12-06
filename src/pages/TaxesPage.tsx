@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DatePicker } from '../components/Calendar';
 import { TaxCard } from '../components/TaxCard';
 import { useToast } from '../components/Toast';
@@ -6,7 +6,7 @@ import { Field, IconPencil, IconPlus, IconTrash, Modal, Seg } from '../component
 import { Select } from '../components/Select';
 import { useConfirm } from '../components/Confirm';
 import { parseAmount } from '../lib/finance';
-import { fmtDate, fmtMonth, isoDate, pct, uid } from '../lib/format';
+import { fmtDate, isoDate, pct, uid } from '../lib/format';
 import { locale, t, tn } from '../lib/i18n';
 import { rateOn } from '../lib/tax';
 import { periodRows, type PeriodRow } from '../lib/urssaf';
@@ -14,7 +14,12 @@ import { useQuotes } from '../lib/quotes';
 import { fxRates, type Fx } from '../lib/wealth';
 import { SOURCES, TAX_TEMPLATES, autoBase, figures, isAuto, sourceLabel } from '../lib/taxItems';
 import { removeRow } from '../lib/undo';
-import type { AppData, TaxItem, TaxPayment } from '../types';
+import type { AppData, TaxItem, TaxPayment, VatSettings } from '../types';
+import { CeilingsCard, NotifySettingsCard } from '../components/Compliance';
+import { NoticeItem, type GoTo } from '../components/Notifications';
+import type { Notice } from '../lib/reminders';
+import { vatRows, type VatRow } from '../lib/vat';
+import { periodLabel } from '../lib/reminderText';
 
 type Update = (fn: (d: AppData) => AppData) => void;
 
@@ -27,29 +32,22 @@ const eur = (n: number, c: string) => {
 };
 const days = (iso: string, today: string) => Math.round((Date.parse(iso + 'T12:00:00') - Date.parse(today + 'T12:00:00')) / 86_400_000);
 
-/** "Apr – Jun 2026", "Oct 2026", or "1 Apr – 30 Sep 2026" for an uneven first period. */
-function periodLabel(p: { start: string; end: string }) {
-  const sm = p.start.slice(0, 7);
-  const em = p.end.slice(0, 7);
-  const fullStart = p.start.endsWith('-01');
-  if (sm === em && fullStart) return fmtMonth(sm, true);
-  const y = p.end.slice(0, 4);
-  const from = fullStart ? fmtMonth(sm) + (p.start.slice(0, 4) !== y ? ` ${p.start.slice(0, 4)}` : '') : fmtDate(p.start, p.start.slice(0, 4) === y);
-  return `${from} – ${fmtMonth(em)} ${y}`;
-}
-
 const TAB_KEY = 'cockpit.taxesTab';
 const FX_SYMBOLS = ['EURUSD=X', 'EURMAD=X', 'EURAED=X'];
 
-export default function TaxesPage({ data, update }: { data: AppData; update: Update }) {
-  const [tab, setTabState] = useState<'business' | 'personal'>(() => {
-    try {
-      return localStorage.getItem(TAB_KEY) === 'personal' ? 'personal' : 'business';
-    } catch {
-      return 'business';
-    }
-  });
-  const setTab = (next: 'business' | 'personal') => {
+type Tab = 'business' | 'vat' | 'personal';
+const readTab = (): Tab => {
+  try {
+    const v = localStorage.getItem(TAB_KEY);
+    return v === 'personal' || v === 'vat' ? v : 'business';
+  } catch {
+    return 'business';
+  }
+};
+
+export default function TaxesPage({ data, update, notices = [], goTo }: { data: AppData; update: Update; notices?: Notice[]; goTo?: GoTo }) {
+  const [tab, setTabState] = useState<Tab>(readTab);
+  const setTab = (next: Tab) => {
     setTabState(next);
     try {
       localStorage.setItem(TAB_KEY, next);
@@ -57,25 +55,43 @@ export default function TaxesPage({ data, update }: { data: AppData; update: Upd
       /* not remembered */
     }
   };
+  // A reminder can ask for a tab while this page is already open.
+  useEffect(() => {
+    const on = (e: Event) => setTabState((e as CustomEvent<Tab>).detail);
+    window.addEventListener('cockpit:taxes-tab', on);
+    return () => window.removeEventListener('cockpit:taxes-tab', on);
+  }, []);
   const feed = useQuotes(FX_SYMBOLS, '1mo');
   const fx = fxRates(data, feed.quotes);
+  const mine = notices.filter((n) => (tab === 'vat' ? n.kind === 'vat' || n.kind === 'vat-limit' : tab === 'business' ? n.kind !== 'vat' && n.kind !== 'invoice' && n.kind !== 'income' : n.kind === 'income' || (n.kind === 'tax' && data.taxItems.find((x) => x.id === n.ref)?.scope === 'personal')));
+  const vatOn = !!data.profile.tax.vat.from;
   return (
     <section className="section loose">
       <div className="head">
         <div className="head-title">
           <h1>{t('Taxes')}</h1>
-          <span className="sub">{tab === 'business' ? t('URSSAF and other business taxes') : t('Taxes on your investments, rents and other personal income')}</span>
+          <span className="sub">{tab === 'business' ? t('URSSAF and other business taxes') : tab === 'vat' ? t('VAT collected, returns and payments') : t('Taxes on your investments, rents and other personal income')}</span>
         </div>
         {tab === 'business' && <a className="btn sm outline" href="https://autoentrepreneur.urssaf.fr" target="_blank" rel="noreferrer">{t('Open URSSAF website')}</a>}
-        {tab === 'personal' && <a className="btn sm outline" href="https://www.impots.gouv.fr" target="_blank" rel="noreferrer">{t('Open impots.gouv.fr')}</a>}
+        {tab !== 'business' && <a className="btn sm outline" href={tab === 'vat' ? 'https://www.impots.gouv.fr/professionnel' : 'https://www.impots.gouv.fr'} target="_blank" rel="noreferrer">{t('Open impots.gouv.fr')}</a>}
       </div>
-      <Seg label={t('Section')} value={tab} onChange={setTab} options={[['business', t('Business · URSSAF')], ['personal', t('Personal')]]} />
+      <Seg label={t('Section')} value={tab} onChange={setTab} options={[['business', t('Business · URSSAF')], ['vat', vatOn ? t('VAT') : t('VAT · not yet')], ['personal', t('Personal')]]} />
+      {goTo && mine.length > 0 && (
+        <div className="card reminders-card" style={{ gap: '0.625rem' }}>
+          <div className="card-title">{tn(mine.length, '{n} reminder', '{n} reminders')}</div>
+          {mine.map((n) => <NoticeItem key={n.key} n={n} data={data} update={update} go={goTo} />)}
+        </div>
+      )}
       <div className="page-tab section loose" key={tab}>
         {tab === 'business' ? (
           <>
             <UrssafSection data={data} update={update} />
+            <CeilingsCard data={data} />
             <TaxItems scope="business" data={data} update={update} fx={fx} />
+            <NotifySettingsCard data={data} update={update} />
           </>
+        ) : tab === 'vat' ? (
+          <VatSection data={data} update={update} />
         ) : (
           <TaxItems scope="personal" data={data} update={update} fx={fx} />
         )}
@@ -97,7 +113,8 @@ function UrssafSection({ data, update }: { data: AppData; update: Update }) {
   // Next deadline: an unpaid period that has ended (late first), else the period running now.
   const next = late[0] ?? rows.find((r) => r.status === 'due') ?? rows.find((r) => r.status === 'open');
   const year = today.slice(0, 4);
-  const paidYear = data.taxPayments.filter((p) => (p.paidOn || p.periodEnd).startsWith(year)).reduce((a, p) => a + p.amount, 0);
+  const urssafPaid = data.taxPayments.filter((p) => p.kind !== 'vat' && (p.paidOn || p.periodEnd).startsWith(year));
+  const paidYear = urssafPaid.reduce((a, p) => a + p.amount, 0);
   const owed = rows.filter((r) => r.status === 'late' || r.status === 'due').reduce((a, r) => a + r.estimate.total, 0);
   const yearRows = rows.filter((r) => r.end.startsWith(year) || r.start.startsWith(year));
   const estYear = yearRows.reduce((a, r) => a + (r.payment ? r.payment.amount : r.estimate.total), 0);
@@ -147,7 +164,7 @@ function UrssafSection({ data, update }: { data: AppData; update: Update }) {
         <div className="kpi">
           <div className="kpi-k">{t('Paid in {year}', { year })}</div>
           <div className="kpi-v">{m(paidYear)}</div>
-          <div className="kpi-s">{tn(data.taxPayments.filter((p) => (p.paidOn || p.periodEnd).startsWith(year)).length, '{n} payment recorded', '{n} payments recorded')}</div>
+          <div className="kpi-s">{tn(urssafPaid.length, '{n} payment recorded', '{n} payments recorded')}</div>
         </div>
         <div className="kpi">
           <div className="kpi-k">{t('Still to pay')}</div>
@@ -190,7 +207,7 @@ function UrssafSection({ data, update }: { data: AppData; update: Update }) {
 
       <TaxCard tax={tax} currency={cur} data={data} onChange={(next) => update((d) => ({ ...d, profile: { ...d.profile, tax: next } }))} />
 
-      {editing && <PaymentModal row={editing} data={data} update={update} cur={cur} onClose={() => setEditing(null)} />}
+      {editing && <PaymentModal kind="urssaf" row={{ ...editing, base: editing.estimate.gross, due: editing.estimate.total }} data={data} update={update} cur={cur} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -222,11 +239,14 @@ function TaxRow({ r, cur, today, onEdit }: { r: PeriodRow; cur: string; today: s
   );
 }
 
-function PaymentModal({ row, data, update, cur, onClose }: { row: PeriodRow; data: AppData; update: Update; cur: string; onClose: () => void }) {
+type PayRow = { start: string; end: string; deadline: string; base: number; due: number; payment?: TaxPayment; detail?: string };
+
+function PaymentModal({ kind, row, data, update, cur, onClose }: { kind: TaxPayment['kind']; row: PayRow; data: AppData; update: Update; cur: string; onClose: () => void }) {
   const p = row.payment;
+  const vat = kind === 'vat';
   const round2 = (n: number) => Math.round(n * 100) / 100;
-  const [revenue, setRevenue] = useState(String(p ? p.revenue : round2(row.estimate.gross)));
-  const [amount, setAmount] = useState(String(p ? p.amount : round2(row.estimate.total)));
+  const [revenue, setRevenue] = useState(String(p ? p.revenue : round2(row.base)));
+  const [amount, setAmount] = useState(String(p ? p.amount : round2(row.due)));
   const [paidOn, setPaidOn] = useState(p?.paidOn || (row.deadline < isoDate() ? isoDate() : row.deadline));
   const [notes, setNotes] = useState(p?.notes ?? '');
   const toast = useToast();
@@ -238,7 +258,7 @@ function PaymentModal({ row, data, update, cur, onClose }: { row: PeriodRow; dat
 
   const save = () => {
     if (!ok) return;
-    const next: TaxPayment = { id: p?.id ?? uid(), periodStart: row.start, periodEnd: row.end, revenue: rv ?? 0, amount: am ?? 0, paidOn, notes };
+    const next: TaxPayment = { id: p?.id ?? uid(), kind, periodStart: row.start, periodEnd: row.end, revenue: rv ?? 0, amount: am ?? 0, paidOn, notes };
     update((d) => ({ ...d, taxPayments: [...d.taxPayments.filter((x) => x.id !== next.id), next].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)) }));
     toast(<>{t('Recorded for {period}:', { period: periodLabel(row) })} <b>{m(next.amount)}</b></>, { tone: 'success' });
     onClose();
@@ -252,24 +272,23 @@ function PaymentModal({ row, data, update, cur, onClose }: { row: PeriodRow; dat
   };
 
   return (
-    <Modal title={t('URSSAF · {period}', { period: periodLabel(row) })} onClose={onClose}>
+    <Modal title={(vat ? t('VAT · {period}', { period: periodLabel(row) }) : t('URSSAF · {period}', { period: periodLabel(row) }))} onClose={onClose}>
       <form className="section" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <div className="tax-est">
-          <div><span className="small">{t('Cashed in (app)')}</span><b>{m(row.estimate.gross)}</b></div>
-          <div><span className="small">{t('Estimated')}</span><b>{m(row.estimate.total)}</b></div>
+          <div><span className="small">{vat ? t('Sales with VAT (excl. tax)') : t('Cashed in (app)')}</span><b>{m(row.base)}</b></div>
+          <div><span className="small">{vat ? t('VAT collected') : t('Estimated')}</span><b>{m(row.due)}</b></div>
           <div><span className="small">{t('Deadline')}</span><b>{fmtDate(row.deadline)}</b></div>
         </div>
-        <div className="small">
-          {t('Social {a} · CFP {b}', { a: m(row.estimate.social), b: m(row.estimate.cfp) })}{row.estimate.vl ? ` · ${t('income tax {amount}', { amount: m(row.estimate.vl) })}` : ''}
-        </div>
+        {row.detail && <div className="small">{row.detail}</div>}
         <div className="form-grid">
-          <Field label={t('Revenue declared ({currency})', { currency: cur })}><input className="input" inputMode="decimal" value={revenue} onChange={(e) => setRevenue(e.target.value)} /></Field>
-          <Field label={t('Amount paid ({currency})', { currency: cur })}><input className="input" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label={vat ? t('Sales declared, excl. tax ({currency})', { currency: cur }) : t('Revenue declared ({currency})', { currency: cur })}><input className="input" inputMode="decimal" value={revenue} onChange={(e) => setRevenue(e.target.value)} /></Field>
+          <Field label={vat ? t('VAT paid ({currency})', { currency: cur }) : t('Amount paid ({currency})', { currency: cur })}><input className="input" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label={t('Paid on')}><DatePicker value={paidOn} onChange={setPaidOn} placeholder={t('Date')} ariaLabel={t('Paid on')} /></Field>
         </div>
-        <Field label={t('Notes')}><textarea className="input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('Declaration number, anything URSSAF said…')} /></Field>
+        <Field label={t('Notes')}><textarea className="input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={vat ? t('VAT deducted on purchases, reference of the return…') : t('Declaration number, anything URSSAF said…')} /></Field>
         {!ok && <div className="small form-error">{t('Invalid amount. Examples: 1 250 · 139,50')}</div>}
-        {ok && rv ? <div className="small">{t('That is {p} of the revenue declared.', { p: pct(rate) })}</div> : null}
+        {vat && <div className="small">{t('Pay the VAT collected minus the VAT on your business purchases (deductible VAT). Type here what you actually paid.')}</div>}
+        {!vat && ok && rv ? <div className="small">{t('That is {p} of the revenue declared.', { p: pct(rate) })}</div> : null}
         <div className="modal-foot">
           {p ? <button className="btn sm danger" type="button" onClick={remove}>{t('Remove payment')}</button> : <span />}
           <div className="row" style={{ gap: '0.5rem' }}>
@@ -279,6 +298,156 @@ function PaymentModal({ row, data, update, cur, onClose }: { row: PeriodRow; dat
         </div>
       </form>
     </Modal>
+  );
+}
+
+/* ---------------- VAT ---------------- */
+
+function VatSection({ data, update }: { data: AppData; update: Update }) {
+  const cur = data.profile.currency || 'EUR';
+  const m = (n: number) => eur(n, cur);
+  const today = isoDate();
+  const v = data.profile.tax.vat;
+  const rows = vatRows(data, today);
+  const [editing, setEditing] = useState<VatRow | null>(null);
+  const set = (patch: Partial<VatSettings>) => update((d) => ({ ...d, profile: { ...d.profile, tax: { ...d.profile.tax, vat: { ...d.profile.tax.vat, ...patch } } } }));
+  const late = rows.filter((r) => r.status === 'late');
+  const next = late[0] ?? rows.find((r) => r.status === 'due') ?? rows.find((r) => r.status === 'open');
+  const year = today.slice(0, 4);
+  const paidYear = data.taxPayments.filter((p) => p.kind === 'vat' && (p.paidOn || p.periodEnd).startsWith(year)).reduce((a, p) => a + p.amount, 0);
+  const owed = rows.filter((r) => r.status !== 'paid').reduce((a, r) => a + r.collected.vat, 0);
+  const collectedAll = rows.reduce((a, r) => a + r.collected.vat, 0);
+
+  return (
+    <>
+      {!v.from ? (
+        <div className="card vat-intro" style={{ gap: '0.75rem' }}>
+          <div className="card-title">{t('You are in the VAT franchise (franchise en base)')}</div>
+          <div className="small">{t('No VAT on your invoices (mention: "TVA non applicable, art. 293 B du CGI"). Over the higher threshold, VAT is due from the invoice that crosses it: set the date below and Cockpit adds VAT from then on.')}</div>
+          <div className="row" style={{ gap: '0.5rem' }}>
+            <button className="btn sm" onClick={() => set({ from: `${today.slice(0, 7)}-01` })}>{t('I charge VAT from this month')}</button>
+          </div>
+        </div>
+      ) : next ? (
+        <div className={'tax-next' + (next.status === 'late' ? ' is-late' : '')}>
+          <div className="tax-next-main">
+            <span className="tax-next-k">{next.status === 'late' ? t('Overdue VAT return') : t('Next VAT return ({form})', { form: next.form })}</span>
+            <b className="tax-next-date">{fmtDate(next.deadline)}</b>
+            <span className="tax-next-s">
+              {next.status === 'late' ? tn(-days(next.deadline, today), '{n} day late', '{n} days late') : tn(days(next.deadline, today), 'in {n} day', 'in {n} days')}
+              {' · '}{t('declare and pay for {period}', { period: periodLabel(next) })}
+              {next.status === 'open' ? ` · ${t('period still running, the amount will grow')}` : ''}
+            </span>
+          </div>
+          <div className="tax-next-amount">
+            <span className="tax-next-k">{t('VAT collected')}</span>
+            <b>{m(next.collected.vat)}</b>
+            <span className="tax-next-s">{t('on {amount} excl. tax', { amount: m(next.collected.base) })}</span>
+          </div>
+          <button className="btn tax-next-btn" onClick={() => setEditing(next)}>{t('I paid it')}</button>
+        </div>
+      ) : null}
+
+      {v.from && (
+        <div className="kpis">
+          <div className="kpi">
+            <div className="kpi-k">{t('VAT collected')}</div>
+            <div className="kpi-v">{m(collectedAll)}</div>
+            <div className="kpi-s">{t('Since {date}', { date: fmtDate(v.from) })}</div>
+          </div>
+          <div className="kpi">
+            <div className="kpi-k">{t('Still to pay')}</div>
+            <div className="kpi-v" style={{ color: late.length ? 'var(--red)' : undefined }}>{m(owed)}</div>
+            <div className="kpi-s">{t('Collected, not marked as paid yet')}</div>
+          </div>
+          <div className="kpi">
+            <div className="kpi-k">{t('Paid in {year}', { year })}</div>
+            <div className="kpi-v">{m(paidYear)}</div>
+            <div className="kpi-s">{t('VAT returns recorded')}</div>
+          </div>
+          <div className="kpi">
+            <div className="kpi-k">{t('Rate')}</div>
+            <div className="kpi-v">{pct(v.rate)}</div>
+            <div className="kpi-s">{v.basis === 'cash' ? t('Due when the money comes in') : t('Due when invoiced')}</div>
+          </div>
+        </div>
+      )}
+
+      {v.from && (
+        <div className="card" style={{ gap: '0.5rem' }}>
+          <div className="head">
+            <div>
+              <div className="card-title">{t('VAT returns')}</div>
+              <div className="small">{t('2026: one yearly return (CA12), due 4 May 2027, no instalments the first year. From 2027 the régime simplifié ends: a CA3 every quarter (or month).')}</div>
+            </div>
+          </div>
+          <div className="table-wrap">
+            <div className="trow th t-tax">
+              <span>{t('Period')}</span><span>{t('Deadline')}</span><span className="r">{t('Excl. tax')}</span><span className="r">{t('VAT collected')}</span>
+              <span className="r">{t('Paid')}</span><span>{t('Status')}</span><span />
+            </div>
+            {[...rows].reverse().map((r) => {
+              const d = days(r.deadline, today);
+              const chip = {
+                paid: <span className="pay-chip paid">{t('Paid')}</span>,
+                due: <span className="pay-chip waiting">{tn(d, 'Due in {n} day', 'Due in {n} days')}</span>,
+                late: <span className="pay-chip late">{tn(-d, '{n} day late', '{n} days late')}</span>,
+                open: <span className="pay-chip">{t('In progress')}</span>,
+              }[r.status];
+              return (
+                <div key={r.start} role="button" tabIndex={0} className="trow t-tax t-click" onClick={() => setEditing(r)} onKeyDown={(e) => e.key === 'Enter' && setEditing(r)}>
+                  <span><b>{periodLabel(r)}</b><span className="small" style={{ display: 'block' }}>{r.form}</span></span>
+                  <span>{fmtDate(r.deadline, r.deadline.slice(0, 4) === today.slice(0, 4))}</span>
+                  <span className="r">{m(r.collected.base)}</span>
+                  <span className="r"><b>{m(r.collected.vat)}</b></span>
+                  <span className="r">{r.payment ? <b>{m(r.payment.amount)}</b> : '—'}</span>
+                  <span>{chip}</span>
+                  <span className="row-actions"><span className="icon-btn" aria-hidden="true"><IconPencil /></span></span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="card" style={{ gap: '0.875rem' }}>
+        <div className="head">
+          <div>
+            <div className="card-title">{t('VAT settings')}</div>
+            <div className="small">{t('Amounts in Cockpit stay excl. tax: VAT is added on top of business revenue dated from the start date. A line can have its own rate (0 % for a client abroad) in its edit form.')}</div>
+          </div>
+        </div>
+        <div className="form-grid">
+          <Field label={t('VAT charged from')}>
+            <DatePicker value={v.from} onChange={(from) => set({ from })} placeholder={t('Franchise, no VAT')} ariaLabel={t('VAT charged from')} />
+          </Field>
+          <Field label={t('Standard rate')}>
+            <Select value={String(v.rate)} onChange={(r) => set({ rate: Number(r) })} options={['20', '10', '5.5', '2.1'].map((x) => ({ value: x, label: `${x.replace('.', ',')} %` }))} ariaLabel={t('Standard rate')} />
+          </Field>
+          <Field label={t('VAT due')}>
+            <Seg label={t('VAT due')} value={v.basis} onChange={(basis) => set({ basis })} options={[['cash', t('When paid (services)')], ['invoice', t('When invoiced')]]} />
+          </Field>
+          <Field label={t('CA3 from 2027')}>
+            <Seg label={t('CA3 from 2027')} value={v.monthly ? 'month' : 'quarter'} onChange={(x) => set({ monthly: x === 'month' })} options={[['quarter', t('Every 3 months')], ['month', t('Every month')]]} />
+          </Field>
+          <Field label={t('CA3 due on the (day of month)')}>
+            <input className="input" inputMode="numeric" defaultValue={v.day} onBlur={(e) => { const n = Math.round(Number(e.target.value)); if (n >= 1 && n <= 28) set({ day: n }); }} />
+          </Field>
+        </div>
+        <div className="small">{t('Your exact CA3 day (between the 15th and the 24th) is shown in your espace professionnel on impots.gouv.fr. Tell your tax office (SIE) you now charge VAT, and put your VAT number on your invoices.')}</div>
+      </div>
+
+      {editing && (
+        <PaymentModal
+          kind="vat"
+          row={{ ...editing, base: editing.collected.base, due: editing.collected.vat, detail: t('{n} revenue lines with VAT in this period.', { n: editing.collected.lines }) }}
+          data={data}
+          update={update}
+          cur={cur}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
   );
 }
 

@@ -1,5 +1,5 @@
-import type { AppData, EntryType, Recurring, Txn } from '../types';
-import { isoDate, monthKey } from './format';
+import type { AppData, EntryType, Recurring, Txn } from '../types.js';
+import { isoDate, monthKey } from './format.js';
 
 const daysInMonth = (y: number, m: number) => new Date(y, m, 0).getDate();
 

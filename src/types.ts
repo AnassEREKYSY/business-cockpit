@@ -48,6 +48,37 @@ export interface TaxSettings {
   period: 'quarter' | 'month';
   /** Last day of the first declaration period ('' = worked out from the start date). */
   firstEnd: string;
+  /** VAT, once the franchise en base is lost. */
+  vat: VatSettings;
+  /** Reminders: in the app and by email. */
+  notify: NotifySettings;
+}
+
+/** VAT (TVA). Amounts in the app stay excl. tax (HT); VAT is added on top of revenue dated from `from`. */
+export interface VatSettings {
+  /** First day VAT is charged ('' = franchise en base, no VAT). */
+  from: string;
+  /** Standard rate in %. */
+  rate: number;
+  /** 'cash': VAT due when the money comes in (services, the default); 'invoice': when invoiced (sales of goods). */
+  basis: 'cash' | 'invoice';
+  /** Day of the month the CA3 is due (15 to 24, shown in your espace professionnel on impots.gouv.fr). */
+  day: number;
+  /** CA3 every month instead of every quarter (from 2027). */
+  monthly: boolean;
+}
+
+export interface NotifySettings {
+  /** Send reminders by email (needs the email set-up of the README). */
+  email: boolean;
+  /** Days between two reminders of the same thing while it is not done. */
+  every: number;
+  /** Payment term of invoices without a due date, in days. */
+  term: number;
+  /** Département of your home address, for the income tax return deadline ('' = unknown). */
+  dept: string;
+  /** Address to email ('' = the email of the profile / account). */
+  to: string;
 }
 
 /** Where the taxable amount of a tax item comes from: typed by hand, or worked out from Wealth. */
@@ -75,12 +106,14 @@ export interface TaxItem {
   notes: string;
 }
 
-/** What was declared and paid to URSSAF for one period. */
+/** What was declared and paid for one period: URSSAF contributions, or VAT. */
 export interface TaxPayment {
   id: string;
+  /** 'urssaf' (default) or 'vat'. */
+  kind: 'urssaf' | 'vat';
   periodStart: string;
   periodEnd: string;
-  /** Revenue declared for the period. */
+  /** Revenue declared for the period (excl. tax). */
   revenue: number;
   /** Amount paid (contributions + CFP + income tax). */
   amount: number;
@@ -214,6 +247,8 @@ export interface Entry {
   due: string;
   /** Client paid by / paying, when not given by the project ('' = none). */
   clientId: string;
+  /** Revenue only: VAT rate in % for this line (null = the default rule of the VAT settings). */
+  vatRate?: number | null;
 }
 
 /** Subscription, retainer or fixed contractor fee that repeats until stopped. */

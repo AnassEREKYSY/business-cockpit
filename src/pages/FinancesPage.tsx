@@ -10,13 +10,18 @@ import { useToast } from '../components/Toast';
 import { isOverdue, projectStats, unpaidInvoices } from '../lib/stats';
 import { fmtDuration } from '../lib/time';
 import { rateOn, taxesOn } from '../lib/tax';
-import { HBars } from '../components/Charts';
+import { Donut, HBars, StackedBars, compactMoney } from '../components/Charts';
+import { FinanceCalculator } from '../components/Calculator';
+import { CeilingsCard } from '../components/Compliance';
+import { vatOn, vatRows } from '../lib/vat';
 import { t, tn } from '../lib/i18n';
 import type { AppData, Entry, Recurring, Txn } from '../types';
 
 type Update = (fn: (d: AppData) => AppData) => void;
 
 type Period = '1m' | '3m' | '12m' | 'all';
+
+const firstMonthOf = (txns: Txn[], fallback: string) => txns.reduce((a, e) => (e.date.slice(0, 7) < a ? e.date.slice(0, 7) : a), fallback);
 
 export default function FinancesPage({ data, update, openProject, goToData }: { data: AppData; update: Update; openProject: (id: string) => void; goToData: () => void }) {
   const toast = useToast();
@@ -79,11 +84,15 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
   const afterTax = T.net - tax.total;
   const rateNow = rateOn(P.tax, isoDate());
   const untaxed = inPeriod.filter((t) => t.type === 'revenue').reduce((a, t) => a + t.amount, 0) - tax.gross;
+  const vat = vatOn(inPeriod, P.tax);
+  const vatEver = !!P.tax.vat.from;
+  const nextVat = vatEver ? vatRows(data).find((r) => r.status !== 'paid') : undefined;
   const kpis = [
     { label: t('Cashed in'), value: m(T.rev), sub: tn(revCount, '{n} payment received', '{n} payments received'), color: 'var(--muted)', dot: 'var(--c-rev)' },
     { label: t('Expenses'), value: m(T.charges), sub: T.rev ? t('{p} of revenue', { p: pct((T.charges / T.rev) * 100) }) : t('No revenue in this period'), color: 'var(--muted)', dot: 'var(--c-exp)' },
     { label: t('Net profit'), value: m(T.net), sub: T.rev ? t('Net margin {p}', { p: pct(T.netRate) }) : '—', color: T.rev ? tone(T.net) : 'var(--muted)', dot: 'var(--c-pos)' },
     { label: t('After taxes'), value: m(afterTax), sub: tax.total ? t('{amount} of URSSAF & tax', { amount: m(tax.total) }) : t('No taxable revenue'), color: 'var(--muted)', dot: 'var(--c-pos)' },
+    ...(vatEver ? [{ label: t('VAT collected'), value: m(vat.vat), sub: vat.vat ? t('Not yours: paid back to the State · {ttc} incl. tax', { ttc: m(vat.ttc) }) : t('No VAT in this period'), color: 'var(--muted)', dot: 'var(--c-vat)' }] : []),
     { label: t('To collect'), value: m(toCollect), sub: unpaid.length ? (late ? t('{n} unpaid · {late} late', { n: unpaid.length, late }) : t('{n} unpaid', { n: unpaid.length })) : t('All invoices paid'), color: late ? 'var(--red)' : 'var(--muted)', dot: 'var(--c-warn)' },
     { label: t('Fixed costs / month'), value: m(fixedCost), sub: tn(subCount, '{n} active subscription', '{n} active subscriptions') + (fixedRev ? ' · ' + t('recurring income {amount}', { amount: m(fixedRev) }) : ''), color: 'var(--muted)', dot: 'var(--c-warn)' },
   ];
@@ -111,6 +120,12 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
       return { k, r, w, c, net: r - c, rate: r ? ((r - c) / r) * 100 : null };
     });
   const chart = monthRows(6);
+  // Gross (excl. tax) split into net and contributions, plus the VAT on top, per month.
+  const grossNet = Array.from({ length: 12 }, (_, i) => shiftMonth(end, -(11 - i))).map((k) => {
+    const me = txns.filter((e) => e.date.slice(0, 7) === k && !isWaiting(e));
+    const tx = taxesOn(me, P.tax);
+    return { k, net: tx.net, contrib: tx.total, vat: vatOn(me, P.tax).vat };
+  }).filter((x, i, all) => x.k >= firstMonthOf(txns, thisMonth) || all.length - i <= 3);
   const max = Math.max(1, ...chart.map((x) => Math.max(x.r, x.c)));
   // Hide the empty months before the first recorded transaction.
   const firstMonth = txns.reduce((a, e) => (e.date.slice(0, 7) < a ? e.date.slice(0, 7) : a), thisMonth);
@@ -174,6 +189,52 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
             <div className="kpi-s" style={{ color: k.color }}>{k.sub}</div>
           </div>
         ))}
+      </div>
+
+      <div className="grid-2 stretch">
+        <div className="card" style={{ gap: '1rem' }}>
+          <div className="head">
+            <div>
+              <div className="card-title">{t('Where your invoices go')}</div>
+              <div className="small">{t('Money received in {period}, incl. VAT', { period: periodLabel })}</div>
+            </div>
+          </div>
+          {T.rev > 0 ? (
+            <Donut
+              format={m}
+              slices={[
+                { id: 'net', label: t('Net in your pocket'), value: Math.max(0, T.rev - T.charges - tax.total), color: 'var(--c-pos)' },
+                { id: 'exp', label: t('Expenses'), value: Math.min(T.charges, Math.max(0, T.rev - tax.total)), color: 'var(--c-exp)' },
+                { id: 'urssaf', label: t('URSSAF & income tax'), value: tax.total, color: 'var(--c-warn)' },
+                ...(vat.vat ? [{ id: 'vat', label: t('VAT (for the State)'), value: vat.vat, color: 'var(--c-vat)' }] : []),
+              ]}
+              center={<><b>{compactMoney(T.rev + vat.vat, cur)}</b><span>{vat.vat ? t('incl. tax') : t('received')}</span></>}
+            />
+          ) : <div className="small">{t('No money received in this period.')}</div>}
+        </div>
+        <div className="card" style={{ gap: '1rem' }}>
+          <div className="head">
+            <div>
+              <div className="card-title">{t('Gross, net and VAT per month')}</div>
+              <div className="small">{t('Each bar is what came in, incl. VAT · 12 months to {month}', { month: fmtMonth(end, true) })}</div>
+            </div>
+          </div>
+          <StackedBars
+            format={(n) => compactMoney(n, cur)}
+            labels={grossNet.map((x) => fmtMonth(x.k))}
+            series={[
+              { id: 'net', label: t('Net after URSSAF'), color: 'var(--c-pos)', values: grossNet.map((x) => x.net) },
+              { id: 'urssaf', label: t('URSSAF & income tax'), color: 'var(--c-warn)', values: grossNet.map((x) => x.contrib) },
+              { id: 'vat', label: t('VAT'), color: 'var(--c-vat)', values: grossNet.map((x) => x.vat) },
+            ]}
+            height={220}
+          />
+          <div className="legend">
+            <span><span className="dot" style={{ background: 'var(--c-pos)' }} />{t('Net after URSSAF')}</span>
+            <span><span className="dot" style={{ background: 'var(--c-warn)' }} />{t('URSSAF & income tax')}</span>
+            <span><span className="dot" style={{ background: 'var(--c-vat)' }} />{t('VAT')}</span>
+          </div>
+        </div>
       </div>
 
       <div className="card" style={{ gap: '1rem' }}>
@@ -381,6 +442,7 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
             <div className="tax-row sub"><span>{t('Training contribution (CFP)')} · {pct(rateNow.cfp)}</span><span>− {m(tax.cfp)}</span></div>
             {P.tax.vl > 0 && <div className="tax-row sub"><span>{t('Income tax, versement libératoire')} · {pct(rateNow.vl)}</span><span>− {m(tax.vl)}</span></div>}
             <div className="tax-row total"><span>{t('Net income')}</span><b>{m(tax.net)}</b></div>
+            {vat.vat > 0 && <div className="tax-row sub"><span>{t('VAT collected on top · {p}', { p: pct(P.tax.vat.rate) })}</span><span>{m(vat.vat)}</span></div>}
           </div>
           {tax.gross > 0 && (
             <div className="tax-split" aria-hidden="true">
@@ -414,6 +476,33 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
             <span className="small">{t('{amount} after taxes', { amount: m(afterTax) })}</span>
           </div>
         </div>
+      </div>
+
+      <div className="grid-2 stretch">
+        <FinanceCalculator data={data} />
+        {vatEver ? (
+          <div className="card" style={{ gap: '0.875rem' }}>
+            <div className="head">
+              <div>
+                <div className="card-title">{t('VAT')}</div>
+                <div className="small">{t('Charged since {date} · {p}', { date: fmtDate(P.tax.vat.from), p: pct(P.tax.vat.rate) })}</div>
+              </div>
+            </div>
+            <div className="tax-grid">
+              <div className="tax-row"><span>{t('Sales with VAT (excl. tax)')}</span><b>{m(vat.base)}</b></div>
+              <div className="tax-row sub"><span>{t('VAT collected')}</span><span>+ {m(vat.vat)}</span></div>
+              <div className="tax-row total"><span>{t('Incl. tax')}</span><b>{m(vat.ttc)}</b></div>
+            </div>
+            {nextVat && (
+              <div className="vat-next">
+                <span className="small">{t('Next return ({form})', { form: nextVat.form })}</span>
+                <b>{fmtDate(nextVat.deadline)}</b>
+                <span className="small">{t('{amount} collected for {period}', { amount: m(nextVat.collected.vat), period: `${fmtDate(nextVat.start, true)} – ${fmtDate(nextVat.end, true)}` })}</span>
+              </div>
+            )}
+            <div className="small">{t('Set aside the VAT as soon as an invoice is paid: it is not part of your income.')}</div>
+          </div>
+        ) : <CeilingsCard data={data} />}
       </div>
 
       <div className="grid-2 stretch">
