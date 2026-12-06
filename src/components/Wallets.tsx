@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { fmtDate, pct } from '../lib/format';
+import { fmtDate, fmtMonth, pct } from '../lib/format';
+import { Seg } from './ui';
 import { locale, t, tn } from '../lib/i18n';
 import { wallets, type Wallet, type WalletLine } from '../lib/wallet';
 import type { AppData, Txn } from '../types';
@@ -56,7 +57,7 @@ function WalletCard({ kind, w, cur, onEdit }: { kind: 'invoiced' | 'cashed'; w: 
 
       <div className="wallet-rows">
         <div className="wrow"><span>{t('Gross excl. tax (HT)')}</span><b>{m(w.ht, true)}</b></div>
-        <div className="wrow add"><span><i className="wdot vat" />{t('VAT collected')}{w.vat > 0 && w.ht > 0 ? <em>{pct((w.vat / w.ht) * 100)}</em> : null}</span><span>+ {m(w.vat, true)}</span></div>
+        <div className="wrow add"><span><i className="wdot vat" />{t('VAT collected')}{w.vat > 0 ? <em>{w.vatBase < w.ht - 0.5 ? t('{p} on {amount}', { p: pct(w.vatRate), amount: m(w.vatBase) }) : pct(w.vatRate)}</em> : null}</span><span>+ {m(w.vat, true)}</span></div>
         <div className="wrow sum"><span>{isCash ? t('Received incl. VAT (TTC)') : t('Invoiced incl. VAT (TTC)')}</span><b>{m(w.ttc, true)}</b></div>
         <div className="wrow sub"><span><i className="wdot urssaf" />{t('URSSAF social contributions')}<em>{pct(w.rates.social)}{w.acre ? ' · ACRE' : ''}</em></span><span>− {m(w.social, true)}</span></div>
         <div className="wrow sub"><span><i className="wdot urssaf" />{t('Training contribution (CFP)')}<em>{pct(w.rates.cfp)}</em></span><span>− {m(w.cfp, true)}</span></div>
@@ -102,17 +103,44 @@ function WalletRow({ l, cur, isCash, onEdit }: { l: WalletLine; cur: string; isC
   );
 }
 
-export function Wallets({ data, txns, from, to, label, onEdit }: { data: AppData; txns: Txn[]; from: string; to: string; label: string; onEdit: (id: string) => void }) {
+type Scope = 'year' | 'period' | 'all';
+const SCOPE_KEY = 'cockpit.walletScope';
+
+export function Wallets({ data, txns, from, to, label, first, onEdit }: { data: AppData; txns: Txn[]; from: string; to: string; label: string; first: string; onEdit: (id: string) => void }) {
   const cur = data.profile.currency || 'EUR';
   const m = useMoney(cur);
-  const w = wallets(data, txns, from, to);
+  // The wallets have their own range: the year so far by default, so they are never empty for nothing.
+  const [scope, setScopeState] = useState<Scope>(() => {
+    try {
+      const v = localStorage.getItem(SCOPE_KEY);
+      return v === 'period' || v === 'all' ? v : 'year';
+    } catch {
+      return 'year';
+    }
+  });
+  const setScope = (s: Scope) => {
+    setScopeState(s);
+    try {
+      localStorage.setItem(SCOPE_KEY, s);
+    } catch {
+      /* not remembered */
+    }
+  };
+  const year = to.slice(0, 4);
+  const range = scope === 'year' ? { from: `${year}-01`, to, label: to.slice(5) === '12' ? year : t('{year}, January to {month}', { year, month: fmtMonth(to) }) }
+    : scope === 'all' ? { from: first, to, label: t('Since the start') }
+      : { from, to, label };
+  const w = wallets(data, txns, range.from, range.to);
   const gap = w.invoiced.ttc - w.cashed.ttc;
   return (
     <section className="wallets">
       <div className="wallets-head">
         <div>
           <div className="card-title">{t('Your wallets')}</div>
-          <div className="small">{t('{period} · invoices count on their invoice date, money on the day it reached your account.', { period: label })}</div>
+          <div className="small">{t('{period} · invoices count on their invoice date, money on the day it reached your account.', { period: range.label })}</div>
+          <div style={{ marginTop: '0.5rem' }}>
+            <Seg label={t('Wallet range')} value={scope} onChange={setScope} options={[['year', t('Year {year}', { year })], ['period', t('Period shown')], ['all', t('Since the start')]]} />
+          </div>
         </div>
         <div className={'wallets-gap' + (w.waiting.late ? ' late' : '')}>
           {w.waiting.count > 0 ? (
@@ -120,6 +148,12 @@ export function Wallets({ data, txns, from, to, label, onEdit }: { data: AppData
               <span>{t('Invoiced, not received yet')}</span>
               <b>{m(w.waiting.ttc)}</b>
               <span className="small">{tn(w.waiting.count, '{n} invoice', '{n} invoices')}{w.waiting.late ? ` · ${tn(w.waiting.late, '{n} late', '{n} late')}` : ''}</span>
+            </>
+          ) : w.waitingAll.count > 0 ? (
+            <>
+              <span>{t('Still to receive (earlier invoices)')}</span>
+              <b>{m(w.waitingAll.ht)}</b>
+              <span className="small">{tn(w.waitingAll.count, '{n} invoice', '{n} invoices')} · {t('excl. tax')}</span>
             </>
           ) : (
             <>
@@ -138,7 +172,7 @@ export function Wallets({ data, txns, from, to, label, onEdit }: { data: AppData
         <span><i className="wdot urssaf" />{t('URSSAF & CFP')}</span>
         <span><i className="wdot vl" />{t('Income tax')}</span>
         <span><i className="wdot vat" />{t('VAT')}</span>
-        {w.waitingAll.count > w.waiting.count && <span className="wallets-all">{t('All periods: {amount} excl. tax still to receive', { amount: m(w.waitingAll.ht) })}</span>}
+        {w.waiting.count > 0 && w.waitingAll.count > w.waiting.count && <span className="wallets-all">{t('All periods: {amount} excl. tax still to receive', { amount: m(w.waitingAll.ht) })}</span>}
       </div>
     </section>
   );

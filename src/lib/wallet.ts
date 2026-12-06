@@ -34,6 +34,9 @@ export type WalletLine = {
 export type Wallet = {
   ht: number;
   vat: number;
+  /** Part of HT that carries VAT, and its rate (the highest one used). */
+  vatBase: number;
+  vatRate: number;
   ttc: number;
   social: number;
   cfp: number;
@@ -51,7 +54,7 @@ export type Wallet = {
 };
 
 function build(list: { t: Txn; on: string; line: Omit<WalletLine, 'ht' | 'vatRate' | 'vat' | 'contrib' | 'taxable'> }[], tax: TaxSettings, vatTax: TaxSettings): Wallet {
-  const w: Wallet = { ht: 0, vat: 0, ttc: 0, social: 0, cfp: 0, vl: 0, contrib: 0, net: 0, keep: 0, untaxed: 0, rates: { social: 0, cfp: 0, vl: 0 }, acre: false, lines: [] };
+  const w: Wallet = { ht: 0, vat: 0, vatBase: 0, vatRate: 0, ttc: 0, social: 0, cfp: 0, vl: 0, contrib: 0, net: 0, keep: 0, untaxed: 0, rates: { social: 0, cfp: 0, vl: 0 }, acre: false, lines: [] };
   let taxableHt = 0;
   for (const { t, on, line } of list) {
     const taxable = isTaxable(t);
@@ -69,6 +72,10 @@ function build(list: { t: Txn; on: string; line: Omit<WalletLine, 'ht' | 'vatRat
     } else w.untaxed += t.amount;
     w.ht += t.amount;
     w.vat += vat;
+    if (vatRate > 0) {
+      w.vatBase += t.amount;
+      w.vatRate = Math.max(w.vatRate, vatRate);
+    }
     w.lines.push({ ...line, ht: t.amount, vatRate, vat, contrib, taxable });
   }
   w.ttc = w.ht + w.vat;
