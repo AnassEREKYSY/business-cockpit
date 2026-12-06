@@ -49,6 +49,72 @@ export function crossedOn(data: AppData, year: number, limit: number, today = is
   return '';
 }
 
+export type Crossing = { date: string; label: string; total: number };
+
+/** The payment that made the running total of the year go over `limit` (null = not yet). */
+export function crossing(data: AppData, year: number, limit: number, today = isoDate()): Crossing | null {
+  const y = String(year);
+  let total = 0;
+  const list = allTxns(data, new Date(today + 'T12:00:00'))
+    .filter((x) => x.paid !== false && isTaxable(x) && x.date.startsWith(y))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  for (const x of list) {
+    total += x.amount;
+    if (total > limit) return { date: x.date, label: x.label, total };
+  }
+  return null;
+}
+
+/** VAT franchise thresholds of a year: cut in proportion the year the business starts. */
+export function vatThresholds(tax: TaxSettings, year: number) {
+  const L = LIMITS[kindOf(tax)];
+  const k = prorata(tax, year);
+  return { base: Math.round(L.vat * k), major: Math.round(L.vatMajor * k), prorata: k };
+}
+
+export type VatStart = {
+  /** First day VAT is due ('' = still in the franchise). */
+  from: string;
+  /** 'major': the higher threshold was crossed during the year, VAT from that payment.
+   *  'previous': last year's turnover was over the threshold, VAT from 1 January. */
+  why: 'major' | 'previous' | '';
+  year: number;
+  limit: number;
+  crossing: Crossing | null;
+};
+
+/*
+ * When the franchise en base de TVA ends (art. 293 B CGI, rules since 1 January 2025):
+ *   - during a year, as soon as the turnover goes over the higher threshold (41 250 € for services),
+ *     VAT is due on operations from that day: Cockpit starts VAT with the payment that crossed it;
+ *   - on 1 January of year N if the turnover of N-1 was over the higher threshold, or over the base
+ *     threshold two years in a row (N-1 and N-2).
+ * The year the business starts, the thresholds are cut in proportion to the days of activity.
+ * Turnover = business revenue excl. tax actually received.
+ */
+export function vatStart(data: AppData, today = isoDate()): VatStart {
+  const tax = data.profile.tax;
+  const none: VatStart = { from: '', why: '', year: 0, limit: 0, crossing: null };
+  if (!tax.start) return none;
+  const first = Number(tax.start.slice(0, 4));
+  const last = Number(today.slice(0, 4));
+  const ca = (y: number) => (y < first ? 0 : turnover(data, y, today));
+  for (let y = first; y <= last; y++) {
+    if (y > first) {
+      const p1 = vatThresholds(tax, y - 1);
+      const p2 = vatThresholds(tax, y - 2);
+      const n1 = ca(y - 1);
+      if (n1 > p1.major || (n1 > p1.base && y - 2 >= first && ca(y - 2) > p2.base)) {
+        return { from: iso(y, 1, 1), why: 'previous', year: y - 1, limit: n1 > p1.major ? p1.major : p1.base, crossing: null };
+      }
+    }
+    const th = vatThresholds(tax, y);
+    const c = crossing(data, y, th.major, today);
+    if (c) return { from: c.date, why: 'major', year: y, limit: th.major, crossing: c };
+  }
+  return none;
+}
+
 export type Ceiling = { limit: number; used: number; pct: number; left: number };
 export type Ceilings = {
   year: number;

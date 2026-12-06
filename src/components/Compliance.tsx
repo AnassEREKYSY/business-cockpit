@@ -5,6 +5,7 @@ import { upcoming, type Notice } from '../lib/reminders';
 import { reminderState } from '../lib/reminderStore';
 import { titleOf } from '../lib/reminderText';
 import { ceilings } from '../lib/thresholds';
+import { effectiveTax } from '../lib/vat';
 import { supabase } from '../lib/supabase';
 import type { AppData, NotifySettings } from '../types';
 import { KIND_META, NoticeItem, type GoTo } from './Notifications';
@@ -39,7 +40,8 @@ function Gauge({ label, used, limit, marks, note, cur }: { label: string; used: 
 export function CeilingsCard({ data }: { data: AppData }) {
   const c = ceilings(data);
   const cur = data.profile.currency || 'EUR';
-  const vatOn = !!data.profile.tax.vat.from;
+  const vatFrom = effectiveTax(data).vat.from;
+  const vatOn = !!vatFrom;
   const projOver = c.projected > c.micro.limit;
   return (
     <div className="card" style={{ gap: '1rem' }}>
@@ -67,7 +69,7 @@ export function CeilingsCard({ data }: { data: AppData }) {
           limit={c.vat.major}
           marks={[{ at: c.vat.limit, label: t('Base threshold {amount}', { amount: money(c.vat.limit, cur) }) }]}
           cur={cur}
-          note={vatOn ? t('VAT since {date}', { date: fmtDate(data.profile.tax.vat.from) }) : t('Base {a} · higher {b}', { a: money(c.vat.limit, cur), b: money(c.vat.major, cur) })}
+          note={vatOn ? t('VAT since {date}', { date: fmtDate(vatFrom) }) : t('Base {a} · higher {b}', { a: money(c.vat.limit, cur), b: money(c.vat.major, cur) })}
         />
       </div>
       {projOver && <div className="small" style={{ color: 'var(--red)' }}>{t('At this pace you would end the year over the micro-entreprise ceiling. One year over is allowed; two in a row end the regime.')}</div>}

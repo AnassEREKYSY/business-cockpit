@@ -5,7 +5,8 @@ import { notices, schedule, type Reminder } from '../src/lib/reminders';
 import { emptyData } from '../src/lib/store';
 import { normalizeTax } from '../src/lib/tax';
 import { deadlineOf } from '../src/lib/urssaf';
-import { vatOn, vatPeriods } from '../src/lib/vat';
+import { effectiveTax, vatOn, vatPeriods, vatRows } from '../src/lib/vat';
+import { vatStart, vatThresholds } from '../src/lib/thresholds';
 import type { AppData, Entry } from '../src/types';
 
 let fail = 0;
@@ -39,6 +40,21 @@ const on = (today: string) => notices(data, today).map((n) => `${n.kind}:${n.sta
 eq('12 Jan 2027: Q4 URSSAF reminder, December invoice overdue (30-day term)', on('2027-01-12').filter((x) => !x.startsWith('urssaf:late')), ['invoice:late', 'urssaf:reminder']);
 const paid: AppData = { ...data, taxPayments: [{ id: 'p', kind: 'urssaf', periodStart: '2026-10-01', periodEnd: '2026-12-31', revenue: 0, amount: 0, paidOn: '2027-01-10', notes: '' }] };
 eq('Marked paid: the URSSAF reminder stops', notices(paid, '2027-01-12').some((n) => n.key === 'urssaf:2026-12-31'), false);
+
+// Automatic VAT start: a services micro-entreprise started on 8 April 2026, payments as received.
+const auto = normalizeTax({ activity: 'bnc', start: '2026-04-08', acreUntil: '2027-03-31' });
+const pay = (id: string, date: string, amount: number, paid = true) => entry(id, date, amount, { paid, label: id });
+const real: AppData = { ...emptyData(), profile: { ...emptyData().profile, tax: auto }, entries: [
+  pay('Avril 1', '2026-05-20', 3000), pay('Avril 2', '2026-06-03', 2600), pay('Mai', '2026-06-30', 6600), pay('Juin', '2026-07-31', 8800),
+  pay('Juillet', '2026-08-31', 8570), pay('Aout', '2026-10-01', 2370), pay('Septembre', '2026-11-02', 8665), pay('Octobre', '2026-11-30', 8650),
+  pay('Novembre', '2026-11-30', 7880, false),
+] };
+eq('2026 thresholds cut to 268 days of activity', vatThresholds(auto, 2026), { base: 27534, major: 30288, prorata: 268 / 365 });
+const st = vatStart(real, '2026-12-06');
+eq('VAT starts with the payment that crossed 30 288 €', [st.from, st.why, st.crossing?.label, st.crossing?.total], ['2026-10-01', 'major', 'Aout', 31940]);
+eq('Before the crossing: no VAT', vatOn(real.entries.filter((e) => e.date < '2026-10-01'), effectiveTax(real, '2026-12-06')).vat, 0);
+eq('From the crossing: 20 % on what was received', vatRows(real, '2026-12-06').map((r) => [r.form, r.start, Math.round(r.collected.vat)]), [['CA12', '2026-10-01', 3937]]);
+eq('Not crossed yet in August', vatStart(real, '2026-09-15').from, '');
 
 eq('calculator: 1000 + 20%', evaluate('1000 + 20%'), 1200);
 eq('calculator: (1 200,5 − 200) × 2', evaluate('(1 200,5 − 200) × 2'), 2001);

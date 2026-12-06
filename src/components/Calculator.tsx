@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { isoDate, money, pct } from '../lib/format';
 import { locale, t } from '../lib/i18n';
 import { rateOn } from '../lib/tax';
+import { effectiveTax } from '../lib/vat';
 import type { AppData } from '../types';
 import { Field, Seg } from './ui';
 
@@ -85,7 +86,7 @@ export function FinanceCalculator({ data }: { data: AppData }) {
   const [mode, setMode] = useState<Mode>('ht');
   const [raw, setRaw] = useState('1000');
   const [days, setDays] = useState('20');
-  const [withVat, setWithVat] = useState(!!tax.vat.from);
+  const [withVat, setWithVat] = useState(() => !!effectiveTax(data).vat.from);
   const [expr, setExpr] = useState('');
   const [history, setHistory] = useState<{ e: string; v: number }[]>([]);
 

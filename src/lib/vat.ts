@@ -3,6 +3,7 @@ import { addDays, iso, lastDayOfMonth, nextWorkingDay, nthWorkingDayAfter } from
 import { allTxns } from './finance.js';
 import { isoDate } from './format.js';
 import { isTaxable } from './tax.js';
+import { vatStart, type VatStart } from './thresholds.js';
 
 /*
  * VAT (TVA) for a micro-entrepreneur who lost the franchise en base.
@@ -56,6 +57,30 @@ export function vatOn(list: Line[], tax: TaxSettings): VatTotals {
 
 export const vatActive = (tax: TaxSettings, on = isoDate()) => !!tax.vat.from && tax.vat.from <= on;
 
+const cache = new WeakMap<AppData, Map<string, { tax: TaxSettings; start: VatStart | null }>>();
+
+/**
+ * Tax settings with the VAT start date in effect: worked out from the turnover when the VAT setting
+ * is automatic (the day the franchise threshold was crossed, '' while under it), or the date typed.
+ * Use this, not data.profile.tax, for anything about VAT.
+ */
+export function vatTax(data: AppData, today = isoDate()): { tax: TaxSettings; start: VatStart | null } {
+  let byDay = cache.get(data);
+  if (!byDay) cache.set(data, (byDay = new Map()));
+  const hit = byDay.get(today);
+  if (hit) return hit;
+  const tax = data.profile.tax;
+  let out: { tax: TaxSettings; start: VatStart | null };
+  if (!tax.vat.auto) out = { tax, start: null };
+  else {
+    const start = vatStart(data, today);
+    out = { tax: { ...tax, vat: { ...tax.vat, from: start.from } }, start };
+  }
+  byDay.set(today, out);
+  return out;
+}
+export const effectiveTax = (data: AppData, today = isoDate()) => vatTax(data, today).tax;
+
 export type VatPeriod = { start: string; end: string; deadline: string; opens: string; form: 'CA12' | 'CA3' };
 
 const quarterEnd = (y: number, m: number) => lastDayOfMonth(y, Math.ceil(m / 3) * 3);
@@ -97,7 +122,7 @@ function vatLines(data: AppData, today: string): Txn[] {
 
 /** Periods with the VAT collected and what was paid. */
 export function vatRows(data: AppData, today = isoDate()): VatRow[] {
-  const tax = data.profile.tax;
+  const tax = effectiveTax(data, today);
   const lines = vatLines(data, today);
   const payments = data.taxPayments.filter((x) => x.kind === 'vat');
   return vatPeriods(tax, today).map((p) => {
