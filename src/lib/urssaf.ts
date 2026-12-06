@@ -3,6 +3,7 @@ import { allTxns } from './finance.js';
 import { isoDate } from './format.js';
 import { taxesOn, type TaxBreakdown } from './tax.js';
 import { nextWorkingDay } from './calendar.js';
+import { cashed } from './cash.js';
 
 /*
  * URSSAF calendar for a micro-entreprise. Revenue cashed in during a period is declared, and the
@@ -64,8 +65,8 @@ export function periods(tax: TaxSettings, fallbackStart: string, today = isoDate
 /** Periods with what is owed (from revenue cashed in) and what was paid. */
 export function periodRows(data: AppData, today = isoDate()): PeriodRow[] {
   const tax = data.profile.tax;
-  // Revenue counts when the money arrives: invoices still waiting are left out.
-  const txns = allTxns(data).filter((x) => x.paid !== false);
+  // Revenue counts on the day the money arrives: invoices still waiting are left out.
+  const txns = cashed(allTxns(data));
   const firstRevenue = txns.filter((x) => x.type === 'revenue').map((x) => x.date).sort()[0] ?? '';
   const list = periods(tax, firstRevenue ? `${firstRevenue.slice(0, 4)}-01-01` : '', today);
   // A payment goes to the period it was recorded for. One recorded for other dates (settings changed

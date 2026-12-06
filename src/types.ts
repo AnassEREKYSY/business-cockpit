@@ -58,7 +58,8 @@ export interface TaxSettings {
 export interface VatSettings {
   /** true: VAT starts on the day the turnover crosses the VAT franchise threshold, worked out from your revenue. */
   auto: boolean;
-  /** First day VAT is charged when set by hand ('' = franchise en base, no VAT). Ignored when `auto`. */
+  /** First day VAT is charged when set by hand ('' = franchise en base, no VAT). Ignored when `auto`.
+   *  A paid line counts on the day the money arrived, an unpaid one on its invoice date. */
   from: string;
   /** Standard rate in %. */
   rate: number;
@@ -251,6 +252,8 @@ export interface Entry {
   clientId: string;
   /** Revenue only: VAT rate in % for this line (null = the default rule of the VAT settings). */
   vatRate?: number | null;
+  /** Revenue only: day the money arrived ('' = not paid yet, or paid on the invoice date for older lines). */
+  paidOn?: string;
 }
 
 /** Subscription, retainer or fixed contractor fee that repeats until stopped. */
@@ -382,6 +385,8 @@ export interface PropertyEntry {
 /** A transaction as the finance views see it: either typed in, or generated from a recurring item. */
 export interface Txn extends Omit<Entry, 'paid' | 'due'> {
   recurringId?: string;
+  /** Set by cashed(): the invoice date, when `date` has been moved to the day the money arrived. */
+  invoiceDate?: string;
   paid?: boolean;
   due?: string;
 }

@@ -452,7 +452,7 @@ const preparers: { [K in ActionToolName]: (d: AppData, input: Input<(typeof acti
     return {
       title: 'Mark as paid',
       lines,
-      apply: (x) => ({ ...x, entries: x.entries.map((y) => (y.id === e.id ? { ...y, paid: true, due: '' } : y)) }),
+      apply: (x) => ({ ...x, entries: x.entries.map((y) => (y.id === e.id ? { ...y, paid: true, paidOn: isoDate() } : y)) }),
       result: { saved: true, label: e.label },
     };
   },

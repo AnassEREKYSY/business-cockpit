@@ -4,7 +4,9 @@ import { evaluate } from '../src/components/Calculator';
 import { notices, schedule, type Reminder } from '../src/lib/reminders';
 import { emptyData } from '../src/lib/store';
 import { normalizeTax } from '../src/lib/tax';
-import { deadlineOf } from '../src/lib/urssaf';
+import { deadlineOf, periodRows } from '../src/lib/urssaf';
+import { wallets } from '../src/lib/wallet';
+import { allTxns } from '../src/lib/finance';
 import { effectiveTax, vatOn, vatPeriods, vatRows } from '../src/lib/vat';
 import { vatStart, vatThresholds } from '../src/lib/thresholds';
 import type { AppData, Entry } from '../src/types';
@@ -55,6 +57,20 @@ eq('VAT starts with the payment that crossed 30 288 €', [st.from, st.why, st.c
 eq('Before the crossing: no VAT', vatOn(real.entries.filter((e) => e.date < '2026-10-01'), effectiveTax(real, '2026-12-06')).vat, 0);
 eq('From the crossing: 20 % on what was received', vatRows(real, '2026-12-06').map((r) => [r.form, r.start, Math.round(r.collected.vat)]), [['CA12', '2026-10-01', 3937]]);
 eq('Not crossed yet in August', vatStart(real, '2026-09-15').from, '');
+
+// Invoiced vs cashed in: invoice at month end, paid 30 days later.
+const cashData: AppData = { ...emptyData(), profile: { ...emptyData().profile, tax: auto }, entries: [
+  entry('sep', '2026-09-30', 5000, { paidOn: '2026-10-30' }),
+  entry('oct', '2026-10-31', 6000, { paidOn: '2026-11-30' }),
+  entry('nov', '2026-11-30', 7000, { paid: false, due: '2026-12-30' }),
+] };
+const q = (end: string) => periodRows(cashData, '2026-12-06').find((r) => r.end === end)?.estimate.gross;
+eq('URSSAF Q3 2026 counts nothing (the September invoice was paid in October)', q('2026-09-30'), 0);
+eq('URSSAF Q4 2026 counts what was cashed in Oct–Dec', q('2026-12-31'), 11000);
+const wl = wallets(cashData, allTxns(cashData, new Date('2026-12-06T12:00:00')), '2026-11', '2026-11', '2026-12-06');
+eq('Wallet invoiced in November: the November invoice (waiting)', [wl.invoiced.ht, wl.invoiced.lines.map((l) => l.status)], [7000, ['waiting']]);
+eq('Wallet cashed in November: the October invoice', [wl.cashed.ht, wl.cashed.lines.map((l) => l.id)], [6000, ['oct']]);
+eq('Wallet net = HT − URSSAF − CFP − VL (ACRE 15,2 %)', Math.round(wl.cashed.net), Math.round(6000 * (1 - 0.152)));
 
 eq('calculator: 1000 + 20%', evaluate('1000 + 20%'), 1200);
 eq('calculator: (1 200,5 − 200) × 2', evaluate('(1 200,5 − 200) × 2'), 2001);

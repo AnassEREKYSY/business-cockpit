@@ -3,6 +3,7 @@ import { addDays, iso, lastDayOfMonth, nextWorkingDay, nthWorkingDayAfter } from
 import { allTxns } from './finance.js';
 import { isoDate } from './format.js';
 import { isTaxable } from './tax.js';
+import { cashed, vatDate } from './cash.js';
 import { vatStart, type VatStart } from './thresholds.js';
 
 /*
@@ -26,14 +27,15 @@ import { vatStart, type VatStart } from './thresholds.js';
 /** Year the régime simplifié (yearly CA12) ends: from 2027, CA3 only. */
 const LAST_CA12_YEAR = 2026;
 
-type Line = Pick<Txn, 'type' | 'category' | 'date' | 'amount'> & { vatRate?: number | null };
+type Line = Pick<Txn, 'type' | 'category' | 'date' | 'amount' | 'paidOn'> & { vatRate?: number | null; paid?: boolean };
 
 /** VAT rate in % of one line (0 when no VAT applies). */
 export function vatRateOf(t: Line, tax: TaxSettings): number {
   if (!isTaxable(t)) return 0;
   if (t.vatRate !== null && t.vatRate !== undefined) return t.vatRate;
   const v = tax.vat;
-  return v.from && t.date >= v.from ? v.rate : 0;
+  // A paid line counts on the day the money arrived, a waiting one on its invoice date.
+  return v.from && vatDate(t) >= v.from ? v.rate : 0;
 }
 
 /** VAT amount of one line. */
@@ -117,7 +119,7 @@ export type VatRow = VatPeriod & { status: VatStatus; collected: VatTotals; paym
 /** Revenue lines that count for VAT in a period, by the chosen basis. */
 function vatLines(data: AppData, today: string): Txn[] {
   const all = allTxns(data, new Date(today + 'T12:00:00'));
-  return data.profile.tax.vat.basis === 'cash' ? all.filter((x) => x.paid !== false) : all;
+  return data.profile.tax.vat.basis === 'cash' ? cashed(all) : all;
 }
 
 /** Periods with the VAT collected and what was paid. */

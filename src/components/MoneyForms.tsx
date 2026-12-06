@@ -136,7 +136,8 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
 
   const save = () => {
     if (!valid || !amount) return;
-    const next: Entry = { ...f, time: f.time || '', label: f.label.trim() || catLabel(f.category), amount, paid: !revenue || f.paid, due: revenue && !f.paid ? f.due : '' };
+    const paidNow = !revenue || f.paid;
+    const next: Entry = { ...f, time: f.time || '', label: f.label.trim() || catLabel(f.category), amount, paid: paidNow, due: revenue ? f.due : '', paidOn: revenue && paidNow ? (f.paidOn && isDay(f.paidOn) ? f.paidOn : f.date) : '' };
     if (creating) {
       update((d) => ({ ...d, entries: [...d.entries, next] }));
       toast(<>{t('Transaction added ({type}):', { type: t(TYPE_META[next.type].label) })} <b>{next.label}</b> · {money(amount, data.profile.currency)}</>, {
@@ -162,7 +163,7 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
     <Modal title={creating ? t('New transaction') : t('Edit transaction')} onClose={onClose}>
       <form className="section" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <div className="form-grid">
-          <Field label={t('Date')}><DatePicker value={f.date} onChange={(date) => setF({ ...f, date })} clearable={false} ariaLabel={t('Date')} /></Field>
+          <Field label={revenue ? t('Invoice date') : t('Date')}><DatePicker value={f.date} onChange={(date) => setF({ ...f, date })} clearable={false} ariaLabel={revenue ? t('Invoice date') : t('Date')} /></Field>
           <Field label={t('Time (optional)')}>
             <div className="row" style={{ gap: '0.375rem', flexWrap: 'nowrap' }}>
               <input className="input" type="time" value={f.time || ''} onChange={(e) => setF({ ...f, time: e.target.value })} aria-label={t('Time of day')} />
@@ -192,7 +193,12 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
           )}
           {revenue && (
             <Field label={t('Payment')}>
-              <Seg label={t('Payment')} value={f.paid ? 'paid' : 'unpaid'} onChange={(v) => setF({ ...f, paid: v === 'paid' })} options={[['paid', t('Paid')], ['unpaid', t('Waiting')]]} />
+              <Seg label={t('Payment')} value={f.paid ? 'paid' : 'unpaid'} onChange={(v) => setF({ ...f, paid: v === 'paid', paidOn: v === 'paid' ? f.paidOn || (creating ? f.date : isoDate()) : '' })} options={[['paid', t('Paid')], ['unpaid', t('Waiting')]]} />
+            </Field>
+          )}
+          {revenue && f.paid && (
+            <Field label={t('Cashed in on')}>
+              <DatePicker value={f.paidOn || f.date} onChange={(paidOn) => setF({ ...f, paidOn })} min={isDay(f.date) ? f.date : undefined} clearable={false} ariaLabel={t('Cashed in on')} />
             </Field>
           )}
           {revenue && !f.paid && (

@@ -1,3 +1,4 @@
+import { cashed } from '../lib/cash';
 import { RemindersCard } from '../components/Compliance';
 import type { GoTo } from '../components/Notifications';
 import type { Notice } from '../lib/reminders';
@@ -108,7 +109,8 @@ function Dashboard({ data, openTask, openProject, showOnBoard, goFinances }: {
 
   const { thisRev, lastRev, lastKey } = useMemo(() => {
     // Cash basis: an invoice counts once the money is received.
-    const txns = allTxns(data).filter((t) => !(t.type === 'revenue' && t.paid === false));
+    // Each paid invoice counted on the day the money arrived.
+    const txns = cashed(allTxns(data));
     const k = monthKey();
     const lk = shiftMonth(k, -1);
     return {

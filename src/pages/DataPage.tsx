@@ -65,7 +65,7 @@ export default function DataPage({ data, update, account }: { data: AppData; upd
     const id = uid();
     const revenue = ef.type === 'revenue';
     const clientId = ef.clientId && ef.clientId !== data.projects.find((p) => p.id === ef.projectId)?.clientId ? ef.clientId : '';
-    update((d) => ({ ...d, entries: [...d.entries, { id, ...ef, clientId, label, amount, paid: !revenue || ef.paid, due: revenue && !ef.paid ? ef.due : '' }] }));
+    update((d) => ({ ...d, entries: [...d.entries, { id, ...ef, clientId, label, amount, paid: !revenue || ef.paid, due: revenue && !ef.paid ? ef.due : '', paidOn: revenue && ef.paid ? ef.date : '' }] }));
     setEf({ ...emptyEntry(), type: ef.type, category: ef.category, date: ef.date, projectId: ef.projectId, clientId: ef.clientId });
     toast(<>{t('Transaction added ({type}):', { type: t(TYPE_META[ef.type].label) })} <b>{label}</b> · {m(amount)}{revenue && !ef.paid ? ' ' + t('(unpaid)') : ''}</>, {
       undo: () => update((d) => ({ ...d, entries: d.entries.filter((x) => x.id !== id) })),
@@ -101,10 +101,10 @@ export default function DataPage({ data, update, account }: { data: AppData; upd
     toast(<>{t('Deleted:')} <b>{e.label}</b></>, { undo: () => update(restore) });
   };
   const togglePaid = (e: Entry) => {
-    update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: !x.paid } : x)) }));
+    update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: !x.paid, paidOn: x.paid ? '' : isoDate() } : x)) }));
     toast(e.paid ? <>{t('Marked unpaid:')} <b>{e.label}</b></> : <>{t('Marked paid:')} <b>{e.label}</b></>, {
       tone: e.paid ? 'default' : 'success',
-      undo: () => update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: e.paid } : x)) })),
+      undo: () => update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: e.paid, paidOn: e.paidOn } : x)) })),
     });
   };
   const saveGoal = (raw: string) => {

@@ -14,6 +14,8 @@ import { Donut, HBars, StackedBars, compactMoney } from '../components/Charts';
 import { FinanceCalculator } from '../components/Calculator';
 import { CeilingsCard } from '../components/Compliance';
 import { effectiveTax, vatOn, vatRows } from '../lib/vat';
+import { cashed } from '../lib/cash';
+import { Wallets } from '../components/Wallets';
 import { t, tn } from '../lib/i18n';
 import type { AppData, Entry, Recurring, Txn } from '../types';
 
@@ -37,19 +39,15 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
   const tone = (rate: number | null) => (rate === null ? 'var(--faint)' : rate >= 0 ? 'var(--green)' : 'var(--red)');
 
   const txns = useMemo(() => allTxns(data), [data]);
+  // Cash basis: each paid invoice dated on the day the money arrived (waiting ones left out).
+  const cash = useMemo(() => cashed(txns), [txns]);
   const thisMonth = monthKey();
   const end = period === 'all' ? thisMonth : anchor;
   const cutoff = { '1m': end, '3m': shiftMonth(end, -2), '12m': shiftMonth(end, -11), all: '0000' }[period];
-  // allTxns already leaves out anything dated after today (planned invoices, upcoming renewals).
-  const dated = txns.filter((e) => e.date.slice(0, 7) >= cutoff && e.date.slice(0, 7) <= end);
-  // Every figure on this page is cash: money actually received. Invoices still waiting are shown
-  // apart (the "Revenue of the period" card) and join the numbers once marked paid.
+  // Every figure on this page is cash: money actually received, on the day it arrived. Invoices are
+  // dated on their invoice date in the wallets and the "Invoiced per month" table.
   const isWaiting = (e: Txn) => e.type === 'revenue' && e.paid === false;
-  const inPeriod = dated.filter((e) => !isWaiting(e));
-  const waitingIn = dated.filter(isWaiting).sort(byNewest);
-  const cashedIn = inPeriod.filter((e) => e.type === 'revenue').sort(byNewest);
-  const cashedSum = cashedIn.reduce((a, e) => a + e.amount, 0);
-  const waitingSum = waitingIn.reduce((a, e) => a + e.amount, 0);
+  const inPeriod = cash.filter((e) => e.date.slice(0, 7) >= cutoff && e.date.slice(0, 7) <= end);
   // Fixed costs as they stood at the end of the viewed month (today for the current month).
   const asOf = end === thisMonth ? new Date() : new Date(monthEnd(end) + 'T12:00:00');
   const T = totals(inPeriod);
@@ -64,10 +62,10 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
   const toCollect = unpaid.reduce((a, e) => a + e.amount, 0);
   const late = unpaid.filter((e) => isOverdue(e)).length;
   const markPaid = (e: Entry) => {
-    update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: true, due: '' } : x)) }));
+    update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: true, paidOn: isoDate() } : x)) }));
     toast(<>{t('Marked paid:')} <b>{e.label}</b> · {m(e.amount)}</>, {
       tone: 'success',
-      undo: () => update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: false, due: e.due } : x)) })),
+      undo: () => update((d) => ({ ...d, entries: d.entries.map((x) => (x.id === e.id ? { ...x, paid: false, paidOn: '' } : x)) })),
     });
   };
   const removeE = (e: Entry) => {
@@ -113,17 +111,19 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
   // 6-month chart and 12-month table ending on the viewed month.
   const monthRows = (n: number) =>
     Array.from({ length: n }, (_, i) => shiftMonth(end, -(n - 1 - i))).map((k) => {
-      const all = txns.filter((e) => e.date.slice(0, 7) === k);
-      const me = all.filter((e) => !isWaiting(e));
+      // Invoiced in k (invoice date), and cash in k (day the money arrived).
+      const inv = txns.filter((e) => e.type === 'revenue' && e.date.slice(0, 7) === k);
+      const me = cash.filter((e) => e.date.slice(0, 7) === k);
       const r = sumType(me, 'revenue');
-      const w = sumType(all.filter(isWaiting), 'revenue');
+      const w = sumType(inv.filter(isWaiting), 'revenue');
+      const ip = sumType(inv.filter((e) => !isWaiting(e)), 'revenue');
       const c = sumType(me, 'direct') + sumType(me, 'opex');
-      return { k, r, w, c, net: r - c, rate: r ? ((r - c) / r) * 100 : null };
+      return { k, r, w, ip, c, net: r - c, rate: r ? ((r - c) / r) * 100 : null };
     });
   const chart = monthRows(6);
   // Gross (excl. tax) split into net and contributions, plus the VAT on top, per month.
   const grossNet = Array.from({ length: 12 }, (_, i) => shiftMonth(end, -(11 - i))).map((k) => {
-    const me = txns.filter((e) => e.date.slice(0, 7) === k && !isWaiting(e));
+    const me = cash.filter((e) => e.date.slice(0, 7) === k);
     const tx = taxesOn(me, P.tax);
     return { k, net: tx.net, contrib: tx.total, vat: vatOn(me, vTax).vat };
   }).filter((x, i, all) => x.k >= firstMonthOf(txns, thisMonth) || all.length - i <= 3);
@@ -131,7 +131,7 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
   // Hide the empty months before the first recorded transaction.
   const firstMonth = txns.reduce((a, e) => (e.date.slice(0, 7) < a ? e.date.slice(0, 7) : a), thisMonth);
   const table = monthRows(12).filter((x) => x.k >= firstMonth).reverse();
-  const tableTot = table.reduce((a, x) => ({ r: a.r + x.r, w: a.w + x.w, c: a.c + x.c }), { r: 0, w: 0, c: 0 });
+  const tableTot = table.reduce((a, x) => ({ r: a.r + x.r, w: a.w + x.w, ip: a.ip + x.ip, c: a.c + x.c }), { r: 0, w: 0, ip: 0, c: 0 });
 
   const insights: { dot: string; text: string }[] = [];
   if (T.rev) {
@@ -192,6 +192,8 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
         ))}
       </div>
 
+      <Wallets data={data} txns={txns} from={cutoff === '0000' ? firstMonthOf(txns, thisMonth) : cutoff} to={end} label={periodLabel} onEdit={(id) => { const entry = data.entries.find((x) => x.id === id); if (entry) setEditing({ entry }); }} />
+
       <div className="grid-2 stretch">
         <div className="card" style={{ gap: '1rem' }}>
           <div className="head">
@@ -238,58 +240,6 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
         </div>
       </div>
 
-      <div className="card" style={{ gap: '1rem' }}>
-        <div className="head">
-          <div>
-            <div className="card-title">{t('Revenue of the period')}</div>
-            <div className="small">{t('Everything invoiced and dated in {period}: what is already in your account, and what is still to come.', { period: periodLabel })}</div>
-          </div>
-        </div>
-        <div className="rev-split">
-          <div className="rev-tile total">
-            <span className="rev-k">{t('Total revenue')}</span>
-            <b className="rev-v">{m(cashedSum + waitingSum)}</b>
-            <span className="small">{t('cashed in + waiting')}</span>
-          </div>
-          <div className="rev-tile">
-            <span className="rev-k"><span className="dot" style={{ background: 'var(--green)' }} />{t('Cashed in')}</span>
-            <b className="rev-v" style={{ color: 'var(--green)' }}>{m(cashedSum)}</b>
-            <span className="small">{tn(cashedIn.length, '{n} payment received', '{n} payments received')}</span>
-          </div>
-          <div className="rev-tile">
-            <span className="rev-k"><span className="dot" style={{ background: 'var(--c-warn)' }} />{t('Not cashed in yet')}</span>
-            <b className="rev-v">{m(waitingSum)}</b>
-            <span className="small">{waitingIn.length ? tn(waitingIn.length, '{n} invoice waiting', '{n} invoices waiting') : t('Nothing waiting')}</span>
-          </div>
-        </div>
-        {cashedSum + waitingSum > 0 && (
-          <div className="rev-bar" aria-hidden="true">
-            <div style={{ width: cl((cashedSum / (cashedSum + waitingSum)) * 100), background: 'var(--green)' }} />
-            <div style={{ width: cl((waitingSum / (cashedSum + waitingSum)) * 100), background: 'var(--c-warn)' }} />
-          </div>
-        )}
-        <div className="grid-2">
-          {([[t('Cashed in'), cashedIn, true], [t('Not cashed in yet'), waitingIn, false]] as const).map(([title, list, paid]) => (
-            <div key={title} style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-              <div className="rev-k" style={{ marginBottom: '0.25rem' }}>{title} · {m(list.reduce((a, e) => a + e.amount, 0))}</div>
-              {list.map((e) => (
-                <div role="button" tabIndex={0} className="trow t-recent t-click" key={e.id} title={t('Edit this transaction')}
-                  onClick={() => openTxn(e)} onKeyDown={(ev) => ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), openTxn(e))}>
-                  <span className="small">{fmtDate(e.date, e.date.slice(0, 4) === String(new Date().getFullYear()))}{e.time ? <span className="txn-time">{e.time}</span> : null}</span>
-                  <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                    <span className="ellipsis" style={{ fontWeight: 600 }}>{e.label}</span>
-                    <span style={{ fontSize: '0.6875rem', color: 'var(--muted)' }}>{paid ? t('Received {date}', { date: fmtDate(e.date, true) }) : e.due ? t('Due {date}', { date: fmtDate(e.due, true) }) : t('No due date')}</span>
-                  </span>
-                  <b style={{ color: paid ? 'var(--green)' : 'var(--ink)', whiteSpace: 'nowrap' }}>{m(e.amount)}</b>
-                  <button type="button" className="icon-btn" onClick={(ev) => { ev.stopPropagation(); openTxn(e); }} title={t('Edit date, time and amount')} aria-label={t('Edit {name}', { name: e.label })}><IconPencil /></button>
-                </div>
-              ))}
-              {list.length === 0 && <div className="small">{paid ? t('No payment received in this period.') : t('Nothing waiting in this period.')}</div>}
-            </div>
-          ))}
-        </div>
-      </div>
-
       <div className="card" style={{ gap: '0.375rem' }}>
         <div className="head">
           <div>
@@ -300,17 +250,17 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
         <div className="table-wrap">
           <div className="trow th t-billed"><span>{t('Month')}</span><span className="r">{t('Total invoiced')}</span><span className="r">{t('Cashed in')}</span><span className="r">{t('Waiting')}</span></div>
           {table.map((x) => (
-            <div className="trow t-billed" key={x.k} style={{ color: x.r || x.w ? undefined : 'var(--faint)' }}>
+            <div className="trow t-billed" key={x.k} style={{ color: x.ip || x.w ? undefined : 'var(--faint)' }}>
               <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{fmtMonth(x.k, true)}</span>
-              <span className="r" style={{ fontWeight: 700 }}>{m(x.r + x.w)}</span>
-              <span className="r" style={{ color: x.r ? 'var(--green)' : undefined }}>{m(x.r)}</span>
+              <span className="r" style={{ fontWeight: 700 }}>{m(x.ip + x.w)}</span>
+              <span className="r" style={{ color: x.ip ? 'var(--green)' : undefined }}>{m(x.ip)}</span>
               <span className="r" style={{ color: x.w ? 'var(--c-warn)' : 'var(--faint)' }}>{x.w ? m(x.w) : '—'}</span>
             </div>
           ))}
           <div className="trow t-billed total">
             <span>{table.length > 1 ? t('Total ({n} months)', { n: table.length }) : t('Total')}</span>
-            <span className="r">{m(tableTot.r + tableTot.w)}</span>
-            <span className="r">{m(tableTot.r)}</span>
+            <span className="r">{m(tableTot.ip + tableTot.w)}</span>
+            <span className="r">{m(tableTot.ip)}</span>
             <span className="r">{tableTot.w ? m(tableTot.w) : '—'}</span>
           </div>
         </div>
