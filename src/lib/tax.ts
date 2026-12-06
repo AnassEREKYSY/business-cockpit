@@ -14,7 +14,7 @@ export const TAX_PRESETS: Record<Exclude<TaxActivity, 'custom'>, { label: string
   bic_sales: { label: 'BIC · sales of goods (vente)', social: 12.3, acre: 6.2, cfp: 0.1, vl: 1.0 },
 };
 
-export const DEFAULT_VAT: VatSettings = { from: '', rate: 20, basis: 'cash', day: 19, monthly: false };
+export const DEFAULT_VAT: VatSettings = { auto: true, from: '', rate: 20, basis: 'cash', day: 19, monthly: false };
 export const DEFAULT_NOTIFY: NotifySettings = { email: true, every: 7, term: 30, dept: '', to: '' };
 
 /** BNC (profession libérale non réglementée), started in April 2026 with ACRE (50 %, to 31 March 2027) and the versement libératoire. */
@@ -47,6 +47,7 @@ export function normalizeTax(v: unknown): TaxSettings {
     social: rate(t.social, d.social), acre: rate(t.acre, d.acre), cfp: rate(t.cfp, d.cfp), vl: rate(t.vl, d.vl),
     period: t.period === 'month' ? 'month' : 'quarter', firstEnd: isDay(t.firstEnd) ? t.firstEnd : '',
     vat: {
+      auto: vat.auto !== false,
       from: isDay(vat.from) ? vat.from : '',
       rate: rate(vat.rate, DEFAULT_VAT.rate),
       basis: vat.basis === 'invoice' ? 'invoice' : 'cash',

@@ -56,7 +56,9 @@ export interface TaxSettings {
 
 /** VAT (TVA). Amounts in the app stay excl. tax (HT); VAT is added on top of revenue dated from `from`. */
 export interface VatSettings {
-  /** First day VAT is charged ('' = franchise en base, no VAT). */
+  /** true: VAT starts on the day the turnover crosses the VAT franchise threshold, worked out from your revenue. */
+  auto: boolean;
+  /** First day VAT is charged when set by hand ('' = franchise en base, no VAT). Ignored when `auto`. */
   from: string;
   /** Standard rate in %. */
   rate: number;

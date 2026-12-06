@@ -10,7 +10,7 @@ import { removeRow } from '../lib/undo';
 import { uid } from '../lib/format';
 import { ClientSelect, ProjectSelect } from './pickers';
 import { isTaxable, rateOn } from '../lib/tax';
-import { vatRateOf } from '../lib/vat';
+import { effectiveTax, vatRateOf } from '../lib/vat';
 import { pct } from '../lib/format';
 import { Select } from './Select';
 import { Field, Modal, Seg } from './ui';
@@ -122,11 +122,12 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
   const projects = data.projects.filter((p) => p.status !== 'Done' || p.id === f.projectId);
   const revenue = f.type === 'revenue';
   const projectClient = (id: string) => data.projects.find((p) => p.id === id)?.clientId ?? '';
-  const vatS = data.profile.tax.vat;
+  const vTax = effectiveTax(data);
+  const vatS = vTax.vat;
   // VAT applies to business revenue from the VAT start date, unless the line has its own rate.
   const showVat = revenue && isTaxable(f) && (!!vatS.from || (f.vatRate !== null && f.vatRate !== undefined));
   const autoRate = isDay(f.date) && vatS.from && f.date >= vatS.from ? vatS.rate : 0;
-  const vatR = isDay(f.date) ? vatRateOf({ ...f, amount: amount ?? 0 }, data.profile.tax) : 0;
+  const vatR = isDay(f.date) ? vatRateOf({ ...f, amount: amount ?? 0 }, vTax) : 0;
   const vatOptions = [
     { value: 'auto', label: t('Automatic ({p})', { p: pct(autoRate) }) },
     ...[20, 10, 5.5].filter((x) => x !== autoRate).map((x) => ({ value: String(x), label: pct(x) })),

@@ -1,7 +1,7 @@
 import type { AppData } from '../types.js';
 import { addDays, daysBetween, iso } from './calendar.js';
 import { isoDate } from './format.js';
-import { crossedOn, kindOf, LIMITS } from './thresholds.js';
+import { ceilings, crossedOn, vatThresholds } from './thresholds.js';
 import { periodRows } from './urssaf.js';
 import { vatRows } from './vat.js';
 
@@ -107,7 +107,6 @@ export function reminders(data: AppData, today = isoDate(), state: ReminderState
   }
 
   // Ceilings: only the highest level crossed this year shows.
-  const L = LIMITS[kindOf(tax)];
   const levels = [100, 90, 80];
   const event = (kind: 'micro' | 'vat-limit', limit: number) => {
     for (const p of levels) {
@@ -118,9 +117,10 @@ export function reminders(data: AppData, today = isoDate(), state: ReminderState
       }
     }
   };
-  event('micro', L.micro);
-  // The VAT franchise matters only while VAT is not charged yet.
-  if (!tax.vat.from) event('vat-limit', L.vatMajor);
+  // Limits of this year (cut in proportion the year the business starts).
+  event('micro', ceilings(data, today).micro.limit);
+  // The VAT franchise matters while VAT is worked out from the turnover, or not charged yet.
+  if (tax.vat.auto || !tax.vat.from) event('vat-limit', vatThresholds(tax, y).major);
 
   return out.filter((r) => !state.get(r.key)?.done_at);
 }

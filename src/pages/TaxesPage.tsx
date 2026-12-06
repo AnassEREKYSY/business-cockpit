@@ -18,7 +18,8 @@ import type { AppData, TaxItem, TaxPayment, VatSettings } from '../types';
 import { CeilingsCard, NotifySettingsCard } from '../components/Compliance';
 import { NoticeItem, type GoTo } from '../components/Notifications';
 import type { Notice } from '../lib/reminders';
-import { vatRows, type VatRow } from '../lib/vat';
+import { vatRows, vatTax, type VatRow } from '../lib/vat';
+import { vatThresholds } from '../lib/thresholds';
 import { periodLabel } from '../lib/reminderText';
 
 type Update = (fn: (d: AppData) => AppData) => void;
@@ -64,7 +65,7 @@ export default function TaxesPage({ data, update, notices = [], goTo }: { data: 
   const feed = useQuotes(FX_SYMBOLS, '1mo');
   const fx = fxRates(data, feed.quotes);
   const mine = notices.filter((n) => (tab === 'vat' ? n.kind === 'vat' || n.kind === 'vat-limit' : tab === 'business' ? n.kind !== 'vat' && n.kind !== 'invoice' && n.kind !== 'income' : n.kind === 'income' || (n.kind === 'tax' && data.taxItems.find((x) => x.id === n.ref)?.scope === 'personal')));
-  const vatOn = !!data.profile.tax.vat.from;
+  const vatOn = !!vatTax(data).tax.vat.from;
   return (
     <section className="section loose">
       <div className="head">
@@ -307,8 +308,11 @@ function VatSection({ data, update }: { data: AppData; update: Update }) {
   const cur = data.profile.currency || 'EUR';
   const m = (n: number) => eur(n, cur);
   const today = isoDate();
-  const v = data.profile.tax.vat;
+  const saved = data.profile.tax.vat;
+  const { tax: eff, start } = vatTax(data, today);
+  const v = eff.vat;
   const rows = vatRows(data, today);
+  const th = vatThresholds(data.profile.tax, Number(today.slice(0, 4)));
   const [editing, setEditing] = useState<VatRow | null>(null);
   const set = (patch: Partial<VatSettings>) => update((d) => ({ ...d, profile: { ...d.profile, tax: { ...d.profile.tax, vat: { ...d.profile.tax.vat, ...patch } } } }));
   const late = rows.filter((r) => r.status === 'late');
@@ -320,15 +324,25 @@ function VatSection({ data, update }: { data: AppData; update: Update }) {
 
   return (
     <>
-      {!v.from ? (
-        <div className="card vat-intro" style={{ gap: '0.75rem' }}>
-          <div className="card-title">{t('You are in the VAT franchise (franchise en base)')}</div>
-          <div className="small">{t('No VAT on your invoices (mention: "TVA non applicable, art. 293 B du CGI"). Over the higher threshold, VAT is due from the invoice that crosses it: set the date below and Cockpit adds VAT from then on.')}</div>
-          <div className="row" style={{ gap: '0.5rem' }}>
-            <button className="btn sm" onClick={() => set({ from: `${today.slice(0, 7)}-01` })}>{t('I charge VAT from this month')}</button>
+      {saved.auto && (
+        <div className="card vat-intro" style={{ gap: '0.5rem' }}>
+          <div className="card-title">
+            {start?.from
+              ? t('VAT due since {date}', { date: fmtDate(start.from) })
+              : t('You are in the VAT franchise (franchise en base)')}
+          </div>
+          <div className="small">
+            {start?.why === 'major' && start.crossing
+              ? t('Worked out from your turnover: the payment "{label}" of {date} took your {year} turnover to {total}, over the VAT threshold of {limit} (41 250 € cut in proportion to your days of activity since {startDate}). VAT applies from that payment on; everything before it stays without VAT.', {
+                  label: start.crossing.label, date: fmtDate(start.crossing.date), year: start.year, total: m(start.crossing.total), limit: m(start.limit), startDate: fmtDate(data.profile.tax.start),
+                })
+              : start?.why === 'previous'
+                ? t('Worked out from your turnover: in {year} it was over the VAT threshold ({limit}), so VAT applies from 1 January.', { year: start.year, limit: m(start.limit) })
+                : t('No VAT on your invoices (mention: "TVA non applicable, art. 293 B du CGI"). Cockpit watches your turnover: as soon as it goes over {major} this year, VAT starts automatically from that payment.', { major: m(th.major) })}
           </div>
         </div>
-      ) : next ? (
+      )}
+      {!v.from ? null : next ? (
         <div className={'tax-next' + (next.status === 'late' ? ' is-late' : '')}>
           <div className="tax-next-main">
             <span className="tax-next-k">{next.status === 'late' ? t('Overdue VAT return') : t('Next VAT return ({form})', { form: next.form })}</span>
@@ -418,9 +432,14 @@ function VatSection({ data, update }: { data: AppData; update: Update }) {
           </div>
         </div>
         <div className="form-grid">
-          <Field label={t('VAT charged from')}>
-            <DatePicker value={v.from} onChange={(from) => set({ from })} placeholder={t('Franchise, no VAT')} ariaLabel={t('VAT charged from')} />
+          <Field label={t('VAT start')}>
+            <Seg label={t('VAT start')} value={saved.auto ? 'auto' : 'manual'} onChange={(x) => set(x === 'auto' ? { auto: true } : { auto: false, from: saved.from || v.from })} options={[['auto', t('From the threshold (auto)')], ['manual', t('Date by hand')]]} />
           </Field>
+          {!saved.auto && (
+            <Field label={t('VAT charged from')}>
+              <DatePicker value={saved.from} onChange={(from) => set({ from })} placeholder={t('Franchise, no VAT')} ariaLabel={t('VAT charged from')} />
+            </Field>
+          )}
           <Field label={t('Standard rate')}>
             <Select value={String(v.rate)} onChange={(r) => set({ rate: Number(r) })} options={['20', '10', '5.5', '2.1'].map((x) => ({ value: x, label: `${x.replace('.', ',')} %` }))} ariaLabel={t('Standard rate')} />
           </Field>
