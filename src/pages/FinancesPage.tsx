@@ -10,12 +10,14 @@ import { useToast } from '../components/Toast';
 import { isOverdue, projectStats, unpaidInvoices } from '../lib/stats';
 import { fmtDuration } from '../lib/time';
 import { rateOn, taxesOn } from '../lib/tax';
-import { Donut, HBars, StackedBars, compactMoney } from '../components/Charts';
+import { HBars } from '../components/Charts';
 import { FinanceCalculator } from '../components/Calculator';
 import { CeilingsCard } from '../components/Compliance';
-import { effectiveTax, vatOn, vatRows } from '../lib/vat';
+import { effectiveTax, vatOn } from '../lib/vat';
 import { cashed } from '../lib/cash';
 import { Wallets } from '../components/Wallets';
+import { CashChart, InvoiceJourney, UrssafYear, VatYear, YearKpis } from '../components/InvoiceBoard';
+import { businessYears, invoices } from '../lib/invoices';
 import { t, tn } from '../lib/i18n';
 import type { AppData, Entry, Recurring, Txn } from '../types';
 
@@ -30,6 +32,28 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
   // Clicking a recent transaction opens its edit form (a recurring line opens the subscription).
   const [editing, setEditing] = useState<{ entry?: Entry; recurring?: Recurring } | null>(null);
   const [period, setPeriod] = useState<Period>('1m');
+  const invoiceList = useMemo(() => invoices(data), [data]);
+  const years = businessYears(invoiceList);
+  const [year, setYear] = useState(() => isoDate().slice(0, 4));
+  const [detail, setDetail] = useState(() => {
+    try {
+      return localStorage.getItem('cockpit.finDetail') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleDetail = () => {
+    setDetail(!detail);
+    try {
+      localStorage.setItem('cockpit.finDetail', detail ? '0' : '1');
+    } catch {
+      /* not remembered */
+    }
+  };
+  const editEntry = (id: string) => {
+    const entry = data.entries.find((x) => x.id === id);
+    if (entry) setEditing({ entry });
+  };
   // The month the view ends on (this month by default); 3 and 12 months count back from it.
   const [anchor, setAnchor] = useState(monthKey());
   const P = data.profile;
@@ -85,7 +109,6 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
   const vTax = effectiveTax(data);
   const vat = vatOn(inPeriod, vTax);
   const vatEver = !!vTax.vat.from;
-  const nextVat = vatEver ? vatRows(data).find((r) => r.status !== 'paid') : undefined;
   const kpis = [
     { label: t('Cashed in'), value: m(T.rev), sub: tn(revCount, '{n} payment received', '{n} payments received'), color: 'var(--muted)', dot: 'var(--c-rev)' },
     { label: t('Expenses'), value: m(T.charges), sub: T.rev ? t('{p} of revenue', { p: pct((T.charges / T.rev) * 100) }) : t('No revenue in this period'), color: 'var(--muted)', dot: 'var(--c-exp)' },
@@ -121,17 +144,7 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
       return { k, r, w, ip, c, net: r - c, rate: r ? ((r - c) / r) * 100 : null };
     });
   const chart = monthRows(6);
-  // Gross (excl. tax) split into net and contributions, plus the VAT on top, per month.
-  const grossNet = Array.from({ length: 12 }, (_, i) => shiftMonth(end, -(11 - i))).map((k) => {
-    const me = cash.filter((e) => e.date.slice(0, 7) === k);
-    const tx = taxesOn(me, P.tax);
-    return { k, net: tx.net, contrib: tx.total, vat: vatOn(me, vTax).vat };
-  }).filter((x, i, all) => x.k >= firstMonthOf(txns, thisMonth) || all.length - i <= 3);
   const max = Math.max(1, ...chart.map((x) => Math.max(x.r, x.c)));
-  // Hide the empty months before the first recorded transaction.
-  const firstMonth = txns.reduce((a, e) => (e.date.slice(0, 7) < a ? e.date.slice(0, 7) : a), thisMonth);
-  const table = monthRows(12).filter((x) => x.k >= firstMonth).reverse();
-  const tableTot = table.reduce((a, x) => ({ r: a.r + x.r, w: a.w + x.w, ip: a.ip + x.ip, c: a.c + x.c }), { r: 0, w: 0, ip: 0, c: 0 });
 
   const insights: { dot: string; text: string }[] = [];
   if (T.rev) {
@@ -173,126 +186,16 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
       <div className="head">
         <div className="head-title">
           <h1>{t('Finances')}</h1>
-          <span className="sub">{periodLabel}</span>
+          <span className="sub">{t('Business year {year}', { year })}</span>
         </div>
         <div className="row">
-          <Seg label={t('Period')} value={period} onChange={setPeriod} options={[['1m', t('Month')], ['3m', t('3 months')], ['12m', t('12 months')], ['all', t('All time')]]} />
-          {period !== 'all' && <MonthPicker value={anchor} onChange={setAnchor} ariaLabel={t('Month shown')} />}
+          {years.length > 1 && <Seg label={t('Year')} value={year} onChange={setYear} options={years.map((y) => [y, y] as [string, string])} />}
           <button className="btn" onClick={() => setEditing({ entry: newEntry() })}>+ {t('Add a transaction')}</button>
         </div>
       </div>
 
-      <div className="kpis">
-        {kpis.map((k) => (
-          <div className="kpi" key={k.label}>
-            <div className="kpi-k"><span className="dot" style={{ background: k.dot }} />{k.label}</div>
-            <div className="kpi-v">{k.value}</div>
-            <div className="kpi-s" style={{ color: k.color }}>{k.sub}</div>
-          </div>
-        ))}
-      </div>
-
-      <Wallets data={data} txns={txns} from={cutoff === '0000' ? firstMonthOf(txns, thisMonth) : cutoff} to={end} label={periodLabel} first={firstMonthOf(txns, thisMonth)} onEdit={(id) => { const entry = data.entries.find((x) => x.id === id); if (entry) setEditing({ entry }); }} />
-
-      <div className="grid-2 stretch">
-        <div className="card" style={{ gap: '1rem' }}>
-          <div className="head">
-            <div>
-              <div className="card-title">{t('Where your invoices go')}</div>
-              <div className="small">{t('Money received in {period}, incl. VAT', { period: periodLabel })}</div>
-            </div>
-          </div>
-          {T.rev > 0 ? (
-            <Donut
-              format={m}
-              slices={[
-                { id: 'net', label: t('Net in your pocket'), value: Math.max(0, T.rev - T.charges - tax.total), color: 'var(--c-pos)' },
-                { id: 'exp', label: t('Expenses'), value: Math.min(T.charges, Math.max(0, T.rev - tax.total)), color: 'var(--c-exp)' },
-                { id: 'urssaf', label: t('URSSAF & income tax'), value: tax.total, color: 'var(--c-warn)' },
-                ...(vat.vat ? [{ id: 'vat', label: t('VAT (for the State)'), value: vat.vat, color: 'var(--c-vat)' }] : []),
-              ]}
-              center={<><b>{compactMoney(T.rev + vat.vat, cur)}</b><span>{vat.vat ? t('incl. tax') : t('received')}</span></>}
-            />
-          ) : <div className="small">{t('No money received in this period.')}</div>}
-        </div>
-        <div className="card" style={{ gap: '1rem' }}>
-          <div className="head">
-            <div>
-              <div className="card-title">{t('Gross, net and VAT per month')}</div>
-              <div className="small">{t('Each bar is what came in, incl. VAT · 12 months to {month}', { month: fmtMonth(end, true) })}</div>
-            </div>
-          </div>
-          <StackedBars
-            format={(n) => compactMoney(n, cur)}
-            labels={grossNet.map((x) => fmtMonth(x.k))}
-            series={[
-              { id: 'net', label: t('Net after URSSAF'), color: 'var(--c-pos)', values: grossNet.map((x) => x.net) },
-              { id: 'urssaf', label: t('URSSAF & income tax'), color: 'var(--c-warn)', values: grossNet.map((x) => x.contrib) },
-              { id: 'vat', label: t('VAT'), color: 'var(--c-vat)', values: grossNet.map((x) => x.vat) },
-            ]}
-            height={220}
-          />
-          <div className="legend">
-            <span><span className="dot" style={{ background: 'var(--c-pos)' }} />{t('Net after URSSAF')}</span>
-            <span><span className="dot" style={{ background: 'var(--c-warn)' }} />{t('URSSAF & income tax')}</span>
-            <span><span className="dot" style={{ background: 'var(--c-vat)' }} />{t('VAT')}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="card" style={{ gap: '0.375rem' }}>
-        <div className="head">
-          <div>
-            <div className="card-title">{t('Invoiced per month')}</div>
-            <div className="small">{t('Every invoice, cashed in or not · 12 months to {month}', { month: fmtMonth(end, true) })}</div>
-          </div>
-        </div>
-        <div className="table-wrap">
-          <div className="trow th t-billed"><span>{t('Month')}</span><span className="r">{t('Total invoiced')}</span><span className="r">{t('Cashed in')}</span><span className="r">{t('Waiting')}</span></div>
-          {table.map((x) => (
-            <div className="trow t-billed" key={x.k} style={{ color: x.ip || x.w ? undefined : 'var(--faint)' }}>
-              <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{fmtMonth(x.k, true)}</span>
-              <span className="r" style={{ fontWeight: 700 }}>{m(x.ip + x.w)}</span>
-              <span className="r" style={{ color: x.ip ? 'var(--green)' : undefined }}>{m(x.ip)}</span>
-              <span className="r" style={{ color: x.w ? 'var(--c-warn)' : 'var(--faint)' }}>{x.w ? m(x.w) : '—'}</span>
-            </div>
-          ))}
-          <div className="trow t-billed total">
-            <span>{table.length > 1 ? t('Total ({n} months)', { n: table.length }) : t('Total')}</span>
-            <span className="r">{m(tableTot.ip + tableTot.w)}</span>
-            <span className="r">{m(tableTot.ip)}</span>
-            <span className="r">{tableTot.w ? m(tableTot.w) : '—'}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="card" style={{ gap: '0.375rem' }}>
-        <div className="head">
-          <div>
-            <div className="card-title">{t('Cashed in per month')}</div>
-            <div className="small">{t('Only the money actually received, with expenses and what is left · 12 months to {month}', { month: fmtMonth(end, true) })}</div>
-          </div>
-        </div>
-        <div className="table-wrap">
-          <div className="trow th t-months"><span>{t('Month')}</span><span className="r">{t('Cashed in')}</span><span className="r">{t('Expenses')}</span><span className="r">{t('Net')}</span><span className="r">{t('Margin')}</span></div>
-          {table.map((x) => (
-            <div className="trow t-months" key={x.k} style={{ color: x.r || x.c ? undefined : 'var(--faint)' }}>
-              <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{fmtMonth(x.k, true)}</span>
-              <span className="r" style={{ fontWeight: 700, color: x.r ? 'var(--green)' : undefined }}>{m(x.r)}</span>
-              <span className="r">{m(x.c)}</span>
-              <span className="r" style={{ fontWeight: 700, color: x.net < 0 ? 'var(--red)' : x.net > 0 ? 'var(--green)' : undefined }}>{m(x.net)}</span>
-              <span className="r" style={{ color: tone(x.rate) }}>{x.rate === null ? '—' : pct(x.rate)}</span>
-            </div>
-          ))}
-          <div className="trow t-months total">
-            <span>{table.length > 1 ? t('Total ({n} months)', { n: table.length }) : t('Total')}</span>
-            <span className="r">{m(tableTot.r)}</span>
-            <span className="r">{m(tableTot.c)}</span>
-            <span className="r" style={{ color: tableTot.r - tableTot.c < 0 ? 'var(--red)' : 'var(--green)' }}>{m(tableTot.r - tableTot.c)}</span>
-            <span className="r">{tableTot.r ? pct(((tableTot.r - tableTot.c) / tableTot.r) * 100) : '—'}</span>
-          </div>
-        </div>
-      </div>
+      <YearKpis data={data} list={invoiceList} year={year} />
+      <InvoiceJourney data={data} list={invoiceList} year={year} onEdit={editEntry} />
 
       {unpaid.length > 0 && (
         <div className="card" style={{ gap: '0.5rem' }}>
@@ -326,231 +229,253 @@ export default function FinancesPage({ data, update, openProject, goToData }: { 
         </div>
       )}
 
-      <div className="grid-2 stretch">
-        <div className="card" style={{ gap: '1.125rem' }}>
-          <div className="head">
-            <div className="card-title">{t('Revenue vs expenses, 6 months to {month}', { month: fmtMonth(end, true) })}</div>
-            <div className="legend">
-              <span><span className="dot" style={{ background: 'var(--c-rev)' }} />{t('Revenue')}</span>
-              <span><span className="dot" style={{ background: 'var(--c-exp)' }} />{t('Expenses')}</span>
-            </div>
-          </div>
-          <div className="bars">
-            {chart.map((x) => (
-              <div className="bar-pair" key={x.k} tabIndex={0} aria-label={t('{month}: revenue {rev}, expenses {exp}', { month: fmtMonth(x.k, true), rev: m(x.r), exp: m(x.c) })}>
-                <div style={{ height: `${(x.r / max) * 100}%`, background: 'var(--c-rev)' }} />
-                <div style={{ height: `${(x.c / max) * 100}%`, background: 'var(--c-exp)' }} />
-                <span className="bar-tip">{t('Revenue {rev} · Expenses {exp}', { rev: m(x.r), exp: m(x.c) })}</span>
-              </div>
-            ))}
-          </div>
-          <div className="bar-labels">
-            {chart.map((x) => (
-              <div key={x.k}>
-                <span className="m">{fmtMonth(x.k)}</span>
-                <span className="n" style={{ color: tone(x.rate) }}>
-                  {x.rate === null ? '—' : pct(x.rate)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-title">{cur === 'EUR' ? t('Where each euro of revenue goes') : t('Where each unit of revenue goes')}</div>
-          <div className="split">
-            <div style={{ width: cl(share(T.direct)), background: 'var(--c-warn)' }} />
-            <div style={{ width: cl(share(T.opex)), background: 'var(--c-exp)' }} />
-            <div style={{ width: cl(T.netRate), background: 'var(--c-pos)' }} />
-          </div>
-          <div className="section" style={{ gap: '0.625rem' }}>
-            <div className="split-row"><span><span className="dot" style={{ background: 'var(--c-warn)' }} />{t('Direct costs (subcontracting…)')}</span><span>{pct(share(T.direct))}</span></div>
-            <div className="split-row"><span><span className="dot" style={{ background: 'var(--c-exp)' }} />{t('Operating expenses')}</span><span>{pct(share(T.opex))}</span></div>
-            <div className="split-row"><span><span className="dot" style={{ background: 'var(--c-pos)' }} />{t('Net profit')}</span><span>{pct(T.netRate)}</span></div>
-          </div>
-          <div className="insights">
-            {insights.map((i) => (
-              <div className="insight" key={i.text}><span className="dot" style={{ background: i.dot }} /><span style={{ textWrap: 'pretty' }}>{i.text}</span></div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <CashChart data={data} list={invoiceList} year={year} />
 
       <div className="grid-2 stretch">
-        <div className="card" style={{ gap: '0.875rem' }}>
-          <div className="head">
-            <div>
-              <div className="card-title">{t('Taxes & contributions')}</div>
-              <div className="small">{t('Micro-entreprise, on business revenue of the period')} · {rateNow.acre ? t('ACRE until {date}', { date: fmtDate(P.tax.acreUntil) }) : t('normal rates')}</div>
-            </div>
-            <button className="pill" style={{ background: 'var(--chip)', color: 'var(--ink-2)' }} onClick={goToData} title={t('Edit the rates in Data & profile')}>
-              {t('{p} today', { p: pct(rateNow.total) })}
-            </button>
-          </div>
-          <div className="tax-grid">
-            <div className="tax-row"><span>{t('Gross revenue (taxable)')}</span><b>{m(tax.gross)}</b></div>
-            <div className="tax-row sub"><span>{t('Social contributions (URSSAF)')} · {pct(rateNow.social)}</span><span>− {m(tax.social)}</span></div>
-            <div className="tax-row sub"><span>{t('Training contribution (CFP)')} · {pct(rateNow.cfp)}</span><span>− {m(tax.cfp)}</span></div>
-            {P.tax.vl > 0 && <div className="tax-row sub"><span>{t('Income tax, versement libératoire')} · {pct(rateNow.vl)}</span><span>− {m(tax.vl)}</span></div>}
-            <div className="tax-row total"><span>{t('Net income')}</span><b>{m(tax.net)}</b></div>
-            {vat.vat > 0 && <div className="tax-row sub"><span>{t('VAT collected on top · {p}', { p: pct(vTax.vat.rate) })}</span><span>{m(vat.vat)}</span></div>}
-          </div>
-          {tax.gross > 0 && (
-            <div className="tax-split" aria-hidden="true">
-              <span style={{ flexGrow: tax.net, background: 'var(--c-pos)' }} />
-              <span style={{ flexGrow: tax.social, background: 'var(--c-warn)' }} />
-              <span style={{ flexGrow: tax.cfp + tax.vl, background: 'var(--c-neg)' }} />
-            </div>
-          )}
-          <div className="small">
-            {untaxed > 0 ? t('{amount} of trading, investment or rental income is not counted here.', { amount: m(untaxed) }) + ' ' : ''}
-            {t('Estimate on revenue dated in the period. URSSAF counts money when it is cashed in.')}
-          </div>
-        </div>
-
-        <div className="card" style={{ gap: '1rem' }}>
-          <div className="head">
-            <div className="card-title">{t('Money by type')}</div>
-            <div className="small">{periodLabel}</div>
-          </div>
-          <HBars
-            format={m}
-            items={[
-              { id: 'revenue', label: t('Revenue'), value: T.rev, color: 'var(--c-rev)', sub: tn(revCount, '{n} line', '{n} lines') },
-              { id: 'direct', label: t('Direct costs'), value: T.direct, color: 'var(--c-direct)', sub: T.rev ? t('{p} of revenue', { p: pct((T.direct / T.rev) * 100) }) : undefined },
-              { id: 'opex', label: t('Operating expenses'), value: T.opex, color: 'var(--c-exp)', sub: T.rev ? t('{p} of revenue', { p: pct((T.opex / T.rev) * 100) }) : undefined },
-            ]}
-          />
-          <div className="type-net">
-            <span>{t('What’s left')}</span>
-            <b style={{ color: T.net < 0 ? 'var(--red)' : undefined }}>{m(T.net)}</b>
-            <span className="small">{t('{amount} after taxes', { amount: m(afterTax) })}</span>
-          </div>
-        </div>
+        <UrssafYear data={data} list={invoiceList} year={year} />
+        <VatYear data={data} list={invoiceList} year={year} />
       </div>
+
+      <Wallets data={data} txns={txns} from={`${year}-01`} to={year === thisMonth.slice(0, 4) ? thisMonth : `${year}-12`} label={t('Business year {year}', { year })} first={firstMonthOf(txns, thisMonth)} onEdit={editEntry} />
 
       <div className="grid-2 stretch">
         <FinanceCalculator data={data} />
-        {vatEver ? (
-          <div className="card" style={{ gap: '0.875rem' }}>
-            <div className="head">
-              <div>
-                <div className="card-title">{t('VAT')}</div>
-                <div className="small">{t('Charged since {date} · {p}', { date: fmtDate(vTax.vat.from), p: pct(vTax.vat.rate) })}</div>
-              </div>
-            </div>
-            <div className="tax-grid">
-              <div className="tax-row"><span>{t('Sales with VAT (excl. tax)')}</span><b>{m(vat.base)}</b></div>
-              <div className="tax-row sub"><span>{t('VAT collected')}</span><span>+ {m(vat.vat)}</span></div>
-              <div className="tax-row total"><span>{t('Incl. tax')}</span><b>{m(vat.ttc)}</b></div>
-            </div>
-            {nextVat && (
-              <div className="vat-next">
-                <span className="small">{t('Next return ({form})', { form: nextVat.form })}</span>
-                <b>{fmtDate(nextVat.deadline)}</b>
-                <span className="small">{t('{amount} collected for {period}', { amount: m(nextVat.collected.vat), period: `${fmtDate(nextVat.start, true)} – ${fmtDate(nextVat.end, true)}` })}</span>
-              </div>
-            )}
-            <div className="small">{t('Set aside the VAT as soon as an invoice is paid: it is not part of your income.')}</div>
-          </div>
-        ) : <CeilingsCard data={data} />}
+        <CeilingsCard data={data} />
       </div>
 
-      <div className="grid-2 stretch">
-        <div className="card" style={{ gap: '0.875rem' }}>
+      <button type="button" className={'detail-toggle' + (detail ? ' open' : '')} onClick={toggleDetail} aria-expanded={detail}>
+        <span>
+          <b>{t('Detailed analysis by period')}</b>
+          <span className="small">{t('Expenses, margins, contributions, recent transactions, projects')}</span>
+        </span>
+        <span className="detail-caret">⌄</span>
+      </button>
+
+      {detail && (
+        <div className="section loose detail-zone">
+
           <div className="head">
-            <div className="card-title">{t('What eats your margin')}</div>
-            <div className="small">{t('Amount and share of revenue in this period')}</div>
+            <div className="head-title">
+              <h2 className="detail-title">{t('Detailed analysis')}</h2>
+              <span className="sub">{periodLabel}</span>
+            </div>
+            <div className="row">
+              <Seg label={t('Period')} value={period} onChange={setPeriod} options={[['1m', t('Month')], ['3m', t('3 months')], ['12m', t('12 months')], ['all', t('All time')]]} />
+              {period !== 'all' && <MonthPicker value={anchor} onChange={setAnchor} ariaLabel={t('Month shown')} />}
+            </div>
           </div>
-          {cats.map((c) => {
-            const p = share(c.amount);
-            const color = 'var(--c-rev)';
-            return (
-              <div className="catbar" key={c.name}>
-                <div className="catbar-top">
-                  <span className="row" style={{ gap: '0.5rem' }}><b style={{ fontWeight: 600 }}>{catLabel(c.name)}</b><span className="mini-tag">{c.type === 'direct' ? t('Direct cost') : t('Operating')}</span></span>
-                  <span className="row" style={{ gap: '0.625rem', flexWrap: 'nowrap' }}>
-                    <span style={{ color: 'var(--ink-2)' }}>{m(c.amount)}</span>
-                    <b style={{ minWidth: '3rem', textAlign: 'right', color }}>{T.rev ? pct(p) : '—'}</b>
-                  </span>
+
+          <div className="kpis">
+            {kpis.map((k) => (
+              <div className="kpi" key={k.label}>
+                <div className="kpi-k"><span className="dot" style={{ background: k.dot }} />{k.label}</div>
+                <div className="kpi-v">{k.value}</div>
+                <div className="kpi-s" style={{ color: k.color }}>{k.sub}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid-2 stretch">
+            <div className="card" style={{ gap: '1.125rem' }}>
+              <div className="head">
+                <div className="card-title">{t('Revenue vs expenses, 6 months to {month}', { month: fmtMonth(end, true) })}</div>
+                <div className="legend">
+                  <span><span className="dot" style={{ background: 'var(--c-rev)' }} />{t('Revenue')}</span>
+                  <span><span className="dot" style={{ background: 'var(--c-exp)' }} />{t('Expenses')}</span>
                 </div>
-                <div className="catbar-track"><div style={{ width: cl((c.amount / maxCat) * 100), background: color }} /></div>
               </div>
-            );
-          })}
-          {cats.length === 0 && <div className="small">{t('No expenses in this period.')}</div>}
-        </div>
-
-        <div className="card" style={{ gap: '0.375rem' }}>
-          <div className="card-title" style={{ marginBottom: '0.5rem' }}>{t('Recent transactions')}</div>
-          {recent.map((r) => (
-            <div
-              role="button"
-              tabIndex={0}
-              className="trow t-recent t-click"
-              key={r.id}
-              title={r.recurringId ? t('Edit this subscription') : t('Edit this transaction')}
-              onClick={() => openTxn(r)}
-              onKeyDown={(ev) => ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), openTxn(r))}
-            >
-              <span className="small">{fmtDate(r.date, r.date.slice(0, 4) === String(new Date().getFullYear()))}{r.time ? <span className="txn-time">{r.time}</span> : null}</span>
-              <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <span className="ellipsis" style={{ fontWeight: 600 }}>{r.label}{r.recurringId && <span className="auto-flag">{t('recurring')}</span>}</span>
-                <span style={{ fontSize: '0.6875rem', color: 'var(--muted)' }}>{catLabel(r.category)}</span>
-              </span>
-              <b style={{ color: r.type === 'revenue' ? 'var(--green)' : 'var(--ink)', whiteSpace: 'nowrap' }}>
-                {r.type === 'revenue' ? '+ ' : '− '}{m(r.amount)}
-              </b>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={(ev) => { ev.stopPropagation(); openTxn(r); }}
-                title={t('Edit date, time and amount')}
-                aria-label={t('Edit {name}', { name: r.label })}
-              >
-                <IconPencil />
-              </button>
+              <div className="bars">
+                {chart.map((x) => (
+                  <div className="bar-pair" key={x.k} tabIndex={0} aria-label={t('{month}: revenue {rev}, expenses {exp}', { month: fmtMonth(x.k, true), rev: m(x.r), exp: m(x.c) })}>
+                    <div style={{ height: `${(x.r / max) * 100}%`, background: 'var(--c-rev)' }} />
+                    <div style={{ height: `${(x.c / max) * 100}%`, background: 'var(--c-exp)' }} />
+                    <span className="bar-tip">{t('Revenue {rev} · Expenses {exp}', { rev: m(x.r), exp: m(x.c) })}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="bar-labels">
+                {chart.map((x) => (
+                  <div key={x.k}>
+                    <span className="m">{fmtMonth(x.k)}</span>
+                    <span className="n" style={{ color: tone(x.rate) }}>
+                      {x.rate === null ? '—' : pct(x.rate)}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
-          ))}
-          {recent.length === 0 && <div className="small">{t('No transactions in this period.')}</div>}
-        </div>
-      </div>
 
-      {projectRows.length > 0 && (
-        <div className="card" style={{ gap: '0.375rem' }}>
-          <div className="head">
-            <div className="card-title">{t('Project profitability')}</div>
-            <div className="small">{t('All time, everything linked to each project · time from the tracker')}</div>
+            <div className="card">
+              <div className="card-title">{cur === 'EUR' ? t('Where each euro of revenue goes') : t('Where each unit of revenue goes')}</div>
+              <div className="split">
+                <div style={{ width: cl(share(T.direct)), background: 'var(--c-warn)' }} />
+                <div style={{ width: cl(share(T.opex)), background: 'var(--c-exp)' }} />
+                <div style={{ width: cl(T.netRate), background: 'var(--c-pos)' }} />
+              </div>
+              <div className="section" style={{ gap: '0.625rem' }}>
+                <div className="split-row"><span><span className="dot" style={{ background: 'var(--c-warn)' }} />{t('Direct costs (subcontracting…)')}</span><span>{pct(share(T.direct))}</span></div>
+                <div className="split-row"><span><span className="dot" style={{ background: 'var(--c-exp)' }} />{t('Operating expenses')}</span><span>{pct(share(T.opex))}</span></div>
+                <div className="split-row"><span><span className="dot" style={{ background: 'var(--c-pos)' }} />{t('Net profit')}</span><span>{pct(T.netRate)}</span></div>
+              </div>
+              <div className="insights">
+                {insights.map((i) => (
+                  <div className="insight" key={i.text}><span className="dot" style={{ background: i.dot }} /><span style={{ textWrap: 'pretty' }}>{i.text}</span></div>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="table-wrap">
-            <div className="trow th t-profit"><span>{t('Project')}</span><span className="r">{t('Revenue')}</span><span className="r">{t('Costs')}</span><span className="r">{t('Margin')}</span><span>{t('Budget')}</span><span className="r">{t('Time')}</span><span className="r">{t('Per hour')}</span></div>
-            {projectRows.map(({ p, s: st }) => {
-              const client = data.clients.find((c) => c.id === p.clientId);
-              return (
-                <button type="button" className="trow t-profit t-click" key={p.id} onClick={() => openProject(p.id)} title={t('Open project')}>
-                  <span className="row ellipsis" style={{ gap: '0.5rem', flexWrap: 'nowrap', fontWeight: 600 }}>
-                    <span className="swatch" style={{ background: client?.color ?? 'var(--line-strong)' }} />
-                    <span className="ellipsis">{p.name}</span>
-                  </span>
-                  <span className="r">{m(st.revenue)}</span>
-                  <span className="r" style={{ color: 'var(--ink-2)' }}>{m(st.costs)}</span>
-                  <span className="r" style={{ fontWeight: 700, color: st.margin < 0 ? 'var(--red)' : st.margin > 0 ? 'var(--green)' : undefined }}>
-                    {m(st.margin)}{st.marginRate !== null && <span className="small" style={{ fontWeight: 500 }}> {pct(st.marginRate)}</span>}
-                  </span>
-                  <span>
-                    {st.budgetUsed !== null ? (
-                      <span className="progress" title={t('{p} of {budget} invoiced', { p: pct(st.budgetUsed), budget: m(st.budget) })}>
-                        <span className="progress-bar"><div style={{ width: `${Math.min(100, st.budgetUsed)}%`, background: st.budgetUsed > 100 ? 'var(--amber)' : undefined }} /></span>
-                        <span className="small" style={{ fontWeight: 600 }}>{Math.round(st.budgetUsed)}%</span>
-                      </span>
-                    ) : <span className="small">—</span>}
-                  </span>
-                  <span className="r" style={{ color: 'var(--ink-2)' }}>{st.minutes ? fmtDuration(st.minutes) : '—'}</span>
-                  <span className="r" style={{ fontWeight: 600 }}>{st.perHour !== null ? m(st.perHour) : '—'}</span>
+
+          <div className="grid-2 stretch">
+            <div className="card" style={{ gap: '0.875rem' }}>
+              <div className="head">
+                <div>
+                  <div className="card-title">{t('Taxes & contributions')}</div>
+                  <div className="small">{t('Micro-entreprise, on business revenue of the period')} · {rateNow.acre ? t('ACRE until {date}', { date: fmtDate(P.tax.acreUntil) }) : t('normal rates')}</div>
+                </div>
+                <button className="pill" style={{ background: 'var(--chip)', color: 'var(--ink-2)' }} onClick={goToData} title={t('Edit the rates in Data & profile')}>
+                  {t('{p} today', { p: pct(rateNow.total) })}
                 </button>
-              );
-            })}
+              </div>
+              <div className="tax-grid">
+                <div className="tax-row"><span>{t('Gross revenue (taxable)')}</span><b>{m(tax.gross)}</b></div>
+                <div className="tax-row sub"><span>{t('Social contributions (URSSAF)')} · {pct(rateNow.social)}</span><span>− {m(tax.social)}</span></div>
+                <div className="tax-row sub"><span>{t('Training contribution (CFP)')} · {pct(rateNow.cfp)}</span><span>− {m(tax.cfp)}</span></div>
+                {P.tax.vl > 0 && <div className="tax-row sub"><span>{t('Income tax, versement libératoire')} · {pct(rateNow.vl)}</span><span>− {m(tax.vl)}</span></div>}
+                <div className="tax-row total"><span>{t('Net income')}</span><b>{m(tax.net)}</b></div>
+                {vat.vat > 0 && <div className="tax-row sub"><span>{t('VAT collected on top · {p}', { p: pct(vTax.vat.rate) })}</span><span>{m(vat.vat)}</span></div>}
+              </div>
+              {tax.gross > 0 && (
+                <div className="tax-split" aria-hidden="true">
+                  <span style={{ flexGrow: tax.net, background: 'var(--c-pos)' }} />
+                  <span style={{ flexGrow: tax.social, background: 'var(--c-warn)' }} />
+                  <span style={{ flexGrow: tax.cfp + tax.vl, background: 'var(--c-neg)' }} />
+                </div>
+              )}
+              <div className="small">
+                {untaxed > 0 ? t('{amount} of trading, investment or rental income is not counted here.', { amount: m(untaxed) }) + ' ' : ''}
+                {t('Estimate on revenue dated in the period. URSSAF counts money when it is cashed in.')}
+              </div>
+            </div>
+
+            <div className="card" style={{ gap: '1rem' }}>
+              <div className="head">
+                <div className="card-title">{t('Money by type')}</div>
+                <div className="small">{periodLabel}</div>
+              </div>
+              <HBars
+                format={m}
+                items={[
+                  { id: 'revenue', label: t('Revenue'), value: T.rev, color: 'var(--c-rev)', sub: tn(revCount, '{n} line', '{n} lines') },
+                  { id: 'direct', label: t('Direct costs'), value: T.direct, color: 'var(--c-direct)', sub: T.rev ? t('{p} of revenue', { p: pct((T.direct / T.rev) * 100) }) : undefined },
+                  { id: 'opex', label: t('Operating expenses'), value: T.opex, color: 'var(--c-exp)', sub: T.rev ? t('{p} of revenue', { p: pct((T.opex / T.rev) * 100) }) : undefined },
+                ]}
+              />
+              <div className="type-net">
+                <span>{t('What’s left')}</span>
+                <b style={{ color: T.net < 0 ? 'var(--red)' : undefined }}>{m(T.net)}</b>
+                <span className="small">{t('{amount} after taxes', { amount: m(afterTax) })}</span>
+              </div>
+            </div>
           </div>
+
+          <div className="grid-2 stretch">
+            <div className="card" style={{ gap: '0.875rem' }}>
+              <div className="head">
+                <div className="card-title">{t('What eats your margin')}</div>
+                <div className="small">{t('Amount and share of revenue in this period')}</div>
+              </div>
+              {cats.map((c) => {
+                const p = share(c.amount);
+                const color = 'var(--c-rev)';
+                return (
+                  <div className="catbar" key={c.name}>
+                    <div className="catbar-top">
+                      <span className="row" style={{ gap: '0.5rem' }}><b style={{ fontWeight: 600 }}>{catLabel(c.name)}</b><span className="mini-tag">{c.type === 'direct' ? t('Direct cost') : t('Operating')}</span></span>
+                      <span className="row" style={{ gap: '0.625rem', flexWrap: 'nowrap' }}>
+                        <span style={{ color: 'var(--ink-2)' }}>{m(c.amount)}</span>
+                        <b style={{ minWidth: '3rem', textAlign: 'right', color }}>{T.rev ? pct(p) : '—'}</b>
+                      </span>
+                    </div>
+                    <div className="catbar-track"><div style={{ width: cl((c.amount / maxCat) * 100), background: color }} /></div>
+                  </div>
+                );
+              })}
+              {cats.length === 0 && <div className="small">{t('No expenses in this period.')}</div>}
+            </div>
+
+            <div className="card" style={{ gap: '0.375rem' }}>
+              <div className="card-title" style={{ marginBottom: '0.5rem' }}>{t('Recent transactions')}</div>
+              {recent.map((r) => (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className="trow t-recent t-click"
+                  key={r.id}
+                  title={r.recurringId ? t('Edit this subscription') : t('Edit this transaction')}
+                  onClick={() => openTxn(r)}
+                  onKeyDown={(ev) => ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), openTxn(r))}
+                >
+                  <span className="small">{fmtDate(r.date, r.date.slice(0, 4) === String(new Date().getFullYear()))}{r.time ? <span className="txn-time">{r.time}</span> : null}</span>
+                  <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                    <span className="ellipsis" style={{ fontWeight: 600 }}>{r.label}{r.recurringId && <span className="auto-flag">{t('recurring')}</span>}</span>
+                    <span style={{ fontSize: '0.6875rem', color: 'var(--muted)' }}>{catLabel(r.category)}</span>
+                  </span>
+                  <b style={{ color: r.type === 'revenue' ? 'var(--green)' : 'var(--ink)', whiteSpace: 'nowrap' }}>
+                    {r.type === 'revenue' ? '+ ' : '− '}{m(r.amount)}
+                  </b>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={(ev) => { ev.stopPropagation(); openTxn(r); }}
+                    title={t('Edit date, time and amount')}
+                    aria-label={t('Edit {name}', { name: r.label })}
+                  >
+                    <IconPencil />
+                  </button>
+                </div>
+              ))}
+              {recent.length === 0 && <div className="small">{t('No transactions in this period.')}</div>}
+            </div>
+          </div>
+
+          {projectRows.length > 0 && (
+            <div className="card" style={{ gap: '0.375rem' }}>
+              <div className="head">
+                <div className="card-title">{t('Project profitability')}</div>
+                <div className="small">{t('All time, everything linked to each project · time from the tracker')}</div>
+              </div>
+              <div className="table-wrap">
+                <div className="trow th t-profit"><span>{t('Project')}</span><span className="r">{t('Revenue')}</span><span className="r">{t('Costs')}</span><span className="r">{t('Margin')}</span><span>{t('Budget')}</span><span className="r">{t('Time')}</span><span className="r">{t('Per hour')}</span></div>
+                {projectRows.map(({ p, s: st }) => {
+                  const client = data.clients.find((c) => c.id === p.clientId);
+                  return (
+                    <button type="button" className="trow t-profit t-click" key={p.id} onClick={() => openProject(p.id)} title={t('Open project')}>
+                      <span className="row ellipsis" style={{ gap: '0.5rem', flexWrap: 'nowrap', fontWeight: 600 }}>
+                        <span className="swatch" style={{ background: client?.color ?? 'var(--line-strong)' }} />
+                        <span className="ellipsis">{p.name}</span>
+                      </span>
+                      <span className="r">{m(st.revenue)}</span>
+                      <span className="r" style={{ color: 'var(--ink-2)' }}>{m(st.costs)}</span>
+                      <span className="r" style={{ fontWeight: 700, color: st.margin < 0 ? 'var(--red)' : st.margin > 0 ? 'var(--green)' : undefined }}>
+                        {m(st.margin)}{st.marginRate !== null && <span className="small" style={{ fontWeight: 500 }}> {pct(st.marginRate)}</span>}
+                      </span>
+                      <span>
+                        {st.budgetUsed !== null ? (
+                          <span className="progress" title={t('{p} of {budget} invoiced', { p: pct(st.budgetUsed), budget: m(st.budget) })}>
+                            <span className="progress-bar"><div style={{ width: `${Math.min(100, st.budgetUsed)}%`, background: st.budgetUsed > 100 ? 'var(--amber)' : undefined }} /></span>
+                            <span className="small" style={{ fontWeight: 600 }}>{Math.round(st.budgetUsed)}%</span>
+                          </span>
+                        ) : <span className="small">—</span>}
+                      </span>
+                      <span className="r" style={{ color: 'var(--ink-2)' }}>{st.minutes ? fmtDuration(st.minutes) : '—'}</span>
+                      <span className="r" style={{ fontWeight: 600 }}>{st.perHour !== null ? m(st.perHour) : '—'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
         </div>
       )}
 

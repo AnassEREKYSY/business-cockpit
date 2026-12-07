@@ -227,6 +227,7 @@ export function normalize(d: Partial<AppData>): AppData {
         ...(e.time && /^([01]\d|2[0-3]):[0-5]\d$/.test(e.time) ? { time: e.time } : {}),
         // Paid revenue: the day the money arrived ('' = on the invoice date, for older lines).
         paidOn: e.type === 'revenue' && e.paid !== false ? day(e.paidOn) : '',
+        workMonth: e.type === 'revenue' && typeof e.workMonth === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(e.workMonth) ? e.workMonth : '',
         vatRate: e.type === 'revenue' && e.vatRate !== null && e.vatRate !== undefined && Number.isFinite(Number(e.vatRate)) ? rate(e.vatRate, 0) : null,
       })),
     recurring: (d.recurring ?? [])

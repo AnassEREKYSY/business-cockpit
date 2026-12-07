@@ -16,9 +16,10 @@ type Update = (fn: (d: AppData) => AppData) => void;
 
 /* ---------------- Ceilings: micro-entreprise and VAT franchise ---------------- */
 
-function Gauge({ label, used, limit, marks, note, cur }: { label: string; used: number; limit: number; marks?: { at: number; label: string }[]; note: string; cur: string }) {
+function Gauge({ label, used, limit, marks, note, cur, done = false }: { label: string; used: number; limit: number; marks?: { at: number; label: string }[]; note: string; cur: string; done?: boolean }) {
   const p = limit ? (used / limit) * 100 : 0;
-  const tone = p >= 100 ? 'bad' : p >= 80 ? 'warn' : 'ok';
+  // done: the threshold is behind you (VAT already charged), nothing to warn about.
+  const tone = done ? 'done' : p >= 100 ? 'bad' : p >= 80 ? 'warn' : 'ok';
   return (
     <div className={'gauge tone-' + tone}>
       <div className="gauge-top">
@@ -69,6 +70,7 @@ export function CeilingsCard({ data }: { data: AppData }) {
           limit={c.vat.major}
           marks={[{ at: c.vat.limit, label: t('Base threshold {amount}', { amount: money(c.vat.limit, cur) }) }]}
           cur={cur}
+          done={vatOn}
           note={vatOn ? t('VAT since {date}', { date: fmtDate(vatFrom) }) : t('Base {a} · higher {b}', { a: money(c.vat.limit, cur), b: money(c.vat.major, cur) })}
         />
       </div>
