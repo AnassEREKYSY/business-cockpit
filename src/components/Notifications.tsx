@@ -18,6 +18,8 @@ export const KIND_META: Record<ReminderKind, { label: string; tone: string }> = 
   income: { label: 'Income tax', tone: 'tax' },
   micro: { label: 'Ceiling', tone: 'limit' },
   'vat-limit': { label: 'Ceiling', tone: 'limit' },
+  acre: { label: 'ACRE', tone: 'urssaf' },
+  cfe: { label: 'CFE', tone: 'tax' },
 };
 
 export const IconBell = ({ size = 16 }: { size?: number }) => (
@@ -28,7 +30,7 @@ export const IconBell = ({ size = 16 }: { size?: number }) => (
 );
 
 /** What the main button of a reminder does: mark the invoice paid, open the right page, or just "done". */
-function useAct(data: AppData, update: Update, go: GoTo) {
+export function useAct(data: AppData, update: Update, go: GoTo) {
   const toast = useToast();
   return (n: Notice): { label: string; run: () => void } => {
     if (n.kind === 'invoice') {

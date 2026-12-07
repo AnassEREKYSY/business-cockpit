@@ -33,6 +33,10 @@ export function titleOf(r: Reminder): string {
       return r.pct === 100 ? t('Micro-entreprise ceiling exceeded') : t('{p} % of the micro-entreprise ceiling', { p: r.pct ?? 0 });
     case 'vat-limit':
       return r.pct === 100 ? t('VAT threshold exceeded: VAT is now due') : t('{p} % of the VAT threshold', { p: r.pct ?? 0 });
+    case 'acre':
+      return t('End of ACRE');
+    case 'cfe':
+      return t('CFE {year} (business property tax)', { year: r.label });
   }
 }
 
@@ -71,12 +75,17 @@ export function bodyOf(r: Reminder, currency: string): string {
       return r.pct === 100
         ? t('Your turnover went over {limit}: invoices from that day carry VAT. Cockpit adds it from that date. Tell your tax office (SIE) and add VAT to your invoices.', { limit: m(r.limit ?? 0) })
         : t('Your turnover this year has reached {p} % of the {limit} VAT threshold.', { p: r.pct ?? 0, limit: m(r.limit ?? 0) });
+    case 'acre':
+      return t('From the next day your URSSAF contributions go back to the full rate: about twice as much on each euro cashed in. Keep more aside.');
+    case 'cfe':
+      return t('The notice is in your espace professionnel on impots.gouv.fr from mid-November. No CFE the year the business starts. Add it in Taxes once you know the amount.');
   }
 }
 
 /** Link to act on it, outside Cockpit. */
 export function linkOf(r: Reminder): string {
-  if (r.kind === 'urssaf' || r.kind === 'micro') return 'https://autoentrepreneur.urssaf.fr';
+  if (r.kind === 'urssaf' || r.kind === 'micro' || r.kind === 'acre') return 'https://autoentrepreneur.urssaf.fr';
+  if (r.kind === 'cfe') return 'https://www.impots.gouv.fr/professionnel';
   if (r.kind === 'vat' || r.kind === 'income' || r.kind === 'tax' || r.kind === 'vat-limit') return 'https://www.impots.gouv.fr/professionnel';
   return '';
 }

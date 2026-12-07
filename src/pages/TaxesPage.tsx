@@ -16,7 +16,8 @@ import { SOURCES, TAX_TEMPLATES, autoBase, figures, isAuto, sourceLabel } from '
 import { removeRow } from '../lib/undo';
 import type { AppData, TaxItem, TaxPayment, VatSettings } from '../types';
 import { CeilingsCard, NotifySettingsCard } from '../components/Compliance';
-import { NoticeItem, type GoTo } from '../components/Notifications';
+import { type GoTo } from '../components/Notifications';
+import { BusinessStatus, DeadlinesCard } from '../components/Business';
 import type { Notice } from '../lib/reminders';
 import { vatRows, vatTax, type VatRow } from '../lib/vat';
 import { vatThresholds } from '../lib/thresholds';
@@ -64,7 +65,6 @@ export default function TaxesPage({ data, update, notices = [], goTo }: { data: 
   }, []);
   const feed = useQuotes(FX_SYMBOLS, '1mo');
   const fx = fxRates(data, feed.quotes);
-  const mine = notices.filter((n) => (tab === 'vat' ? n.kind === 'vat' || n.kind === 'vat-limit' : tab === 'business' ? n.kind !== 'vat' && n.kind !== 'invoice' && n.kind !== 'income' : n.kind === 'income' || (n.kind === 'tax' && data.taxItems.find((x) => x.id === n.ref)?.scope === 'personal')));
   const vatOn = !!vatTax(data).tax.vat.from;
   return (
     <section className="section loose">
@@ -76,12 +76,18 @@ export default function TaxesPage({ data, update, notices = [], goTo }: { data: 
         {tab === 'business' && <a className="btn sm outline" href="https://autoentrepreneur.urssaf.fr" target="_blank" rel="noreferrer">{t('Open URSSAF website')}</a>}
         {tab !== 'business' && <a className="btn sm outline" href={tab === 'vat' ? 'https://www.impots.gouv.fr/professionnel' : 'https://www.impots.gouv.fr'} target="_blank" rel="noreferrer">{t('Open impots.gouv.fr')}</a>}
       </div>
+      <BusinessStatus data={data} compact />
       <Seg label={t('Section')} value={tab} onChange={setTab} options={[['business', t('Business · URSSAF')], ['vat', vatOn ? t('VAT') : t('VAT · not yet')], ['personal', t('Personal')]]} />
-      {goTo && mine.length > 0 && (
-        <div className="card reminders-card" style={{ gap: '0.625rem' }}>
-          <div className="card-title">{tn(mine.length, '{n} reminder', '{n} reminders')}</div>
-          {mine.map((n) => <NoticeItem key={n.key} n={n} data={data} update={update} go={goTo} />)}
-        </div>
+      {goTo && (
+        <DeadlinesCard
+          data={data}
+          notices={notices}
+          update={update}
+          go={goTo}
+          months={12}
+          title={tab === 'vat' ? t('VAT calendar') : tab === 'business' ? t('URSSAF and business taxes calendar') : t('Personal taxes calendar')}
+          only={(d) => (tab === 'vat' ? d.kind === 'vat' : tab === 'business' ? ['urssaf', 'acre', 'cfe', 'micro'].includes(d.kind) || (d.kind === 'tax' && data.taxItems.find((x) => x.id === d.ref)?.scope !== 'personal') : d.kind === 'income' || (d.kind === 'tax' && data.taxItems.find((x) => x.id === d.ref)?.scope === 'personal'))}
+        />
       )}
       <div className="page-tab section loose" key={tab}>
         {tab === 'business' ? (
@@ -89,7 +95,10 @@ export default function TaxesPage({ data, update, notices = [], goTo }: { data: 
             <UrssafSection data={data} update={update} />
             <CeilingsCard data={data} />
             <TaxItems scope="business" data={data} update={update} fx={fx} />
-            <NotifySettingsCard data={data} update={update} />
+            <SettingsFold>
+              <TaxCard tax={data.profile.tax} currency={data.profile.currency || 'EUR'} data={data} onChange={(next) => update((d) => ({ ...d, profile: { ...d.profile, tax: next } }))} />
+              <NotifySettingsCard data={data} update={update} />
+            </SettingsFold>
           </>
         ) : tab === 'vat' ? (
           <VatSection data={data} update={update} />
@@ -98,6 +107,23 @@ export default function TaxesPage({ data, update, notices = [], goTo }: { data: 
         )}
       </div>
     </section>
+  );
+}
+
+/** Settings, folded: rates, ACRE, versement libératoire, reminders. */
+function SettingsFold({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={'detail-toggle' + (open ? ' open' : '')} onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span>
+          <b>{t('Settings')}</b>
+          <span className="small">{t('Rates, start date, ACRE, versement libératoire, URSSAF frequency, reminders and emails')}</span>
+        </span>
+        <span className="detail-caret">⌄</span>
+      </button>
+      {open && <div className="section loose">{children}</div>}
+    </>
   );
 }
 
@@ -205,8 +231,6 @@ function UrssafSection({ data, update }: { data: AppData; update: Update }) {
             : t('Each quarter counts the revenue cashed in during its months, 0 when nothing came in.')}
         </div>
       </div>
-
-      <TaxCard tax={tax} currency={cur} data={data} onChange={(next) => update((d) => ({ ...d, profile: { ...d.profile, tax: next } }))} />
 
       {editing && <PaymentModal kind="urssaf" row={{ ...editing, base: editing.estimate.gross, due: editing.estimate.total }} data={data} update={update} cur={cur} onClose={() => setEditing(null)} />}
     </>

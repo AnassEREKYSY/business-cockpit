@@ -52,6 +52,21 @@ export interface TaxSettings {
   vat: VatSettings;
   /** Reminders: in the app and by email. */
   notify: NotifySettings;
+  /** Legal identity of the business, shown on the profile and the overview. */
+  business: BusinessInfo;
+}
+
+/** Who the business is, legally (all optional, '' = not filled). */
+export interface BusinessInfo {
+  /** Job title on invoices, e.g. "Développeur Full-Stack Freelance". */
+  title: string;
+  siren: string;
+  siret: string;
+  /** Intra-community VAT number, e.g. FR35103485363. */
+  vatNumber: string;
+  /** APE / NAF code. */
+  ape: string;
+  address: string;
 }
 
 /** VAT (TVA). Amounts in the app stay excl. tax (HT); VAT is added on top of revenue dated from `from`. */

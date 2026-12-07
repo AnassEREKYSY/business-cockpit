@@ -14,7 +14,8 @@ import type { AppData } from '../types';
  *   4. URSSAF by quarter and VAT, from the same figures.
  */
 
-const PALETTE = ['#127a55', '#2f6fd1', '#7a5af5', '#d9822b', '#c2417a', '#1b98a6', '#7d8f1f', '#b2533e', '#4b5bd6', '#a0522d', '#0f8f6a', '#9b59b6'];
+// Jan → Dec, neighbours clearly different.
+const PALETTE = ['#4b5bd6', '#c2417a', '#1b98a6', '#d9822b', '#d6457e', '#159aa8', '#7d8f1f', '#8b5cf6', '#2f6fd1', '#b45309', '#10a36f', '#e0a100'];
 /** One colour per month of work, the same everywhere on the page. */
 export const invoiceColor = (inv: Pick<Invoice, 'workMonth'>) => PALETTE[(Number(inv.workMonth.slice(5, 7)) - 1 + 12) % 12];
 

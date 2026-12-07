@@ -1,9 +1,9 @@
 import type { AppData } from '../types.js';
-import { addDays, daysBetween, iso } from './calendar.js';
+import { addDays, daysBetween, iso, nextWorkingDay } from './calendar.js';
 import { isoDate } from './format.js';
 import { ceilings, crossedOn, vatThresholds } from './thresholds.js';
 import { periodRows } from './urssaf.js';
-import { vatRows } from './vat.js';
+import { effectiveTax, vatRateOf, vatRows } from './vat.js';
 
 /*
  * Reminders: everything with a deadline that Cockpit keeps an eye on.
@@ -21,7 +21,7 @@ import { vatRows } from './vat.js';
  * Pure and shared with the server (api/reminders.ts): no React, no browser APIs, .js imports.
  */
 
-export type ReminderKind = 'urssaf' | 'vat' | 'invoice' | 'tax' | 'income' | 'micro' | 'vat-limit';
+export type ReminderKind = 'urssaf' | 'vat' | 'invoice' | 'tax' | 'income' | 'micro' | 'vat-limit' | 'acre' | 'cfe';
 
 export type Reminder = {
   key: string;
@@ -85,10 +85,13 @@ export function reminders(data: AppData, today = isoDate(), state: ReminderState
     out.push({ key: `vat:${r.end}`, kind: 'vat', opens: r.opens, deadline: r.deadline, amount: r.collected.vat, label: '', start: r.start, end: r.end, form: r.form });
   }
 
+  const vTax = effectiveTax(data, today);
   for (const e of data.entries) {
     if (e.type !== 'revenue' || e.paid || e.date > today) continue;
     const due = e.due || addDays(e.date, tax.notify.term);
-    out.push({ key: `invoice:${e.id}`, kind: 'invoice', opens: due, deadline: due, amount: e.amount, label: e.label, ref: e.id });
+    // What the client owes: incl. VAT.
+    const ttc = e.amount * (1 + vatRateOf(e, vTax) / 100);
+    out.push({ key: `invoice:${e.id}`, kind: 'invoice', opens: due, deadline: due, amount: ttc, label: e.label, ref: e.id });
   }
 
   for (const x of data.taxItems) {
@@ -104,6 +107,23 @@ export function reminders(data: AppData, today = isoDate(), state: ReminderState
   if (tax.start && Number(tax.start.slice(0, 4)) < y) {
     const deadline = incomeDeadline(y, tax.notify.dept);
     if (today <= addDays(deadline, 30)) out.push({ key: `income:${y}`, kind: 'income', opens: iso(y, 4, 10), deadline, amount: 0, label: String(y - 1) });
+  }
+
+  // End of ACRE: contributions jump (12.8 % → 25.6 % for a BNC). Shown a month before, once.
+  if (tax.acreUntil && today <= addDays(tax.acreUntil, 15)) {
+    out.push({ key: `acre:${tax.acreUntil}`, kind: 'acre', opens: addDays(tax.acreUntil, -30), deadline: tax.acreUntil, amount: 0, label: '', once: true });
+  }
+
+  // CFE: none the year the business starts; then an annual bill, due on 15 December (notice online mid-November).
+  if (tax.start) {
+    const first = Number(tax.start.slice(0, 4));
+    for (const cy of [y - 1, y, y + 1]) {
+      if (cy <= first) continue;
+      const deadline = nextWorkingDay(iso(cy, 12, 15));
+      if (deadline < addDays(today, -30)) continue;
+      const recorded = data.taxItems.some((x) => x.year === cy && /\bcfe\b|cotisation fonci/i.test(x.name));
+      if (!recorded) out.push({ key: `cfe:${cy}`, kind: 'cfe', opens: iso(cy, 11, 15), deadline, amount: 0, label: String(cy) });
+    }
   }
 
   // Ceilings: only the highest level crossed this year shows.

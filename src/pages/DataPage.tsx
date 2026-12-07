@@ -1,3 +1,4 @@
+import { BusinessForm, BusinessStatus } from '../components/Business';
 import { useRef, useState } from 'react';
 import { ColorPicker } from '../components/ColorPicker';
 import { EntryModal, RecurringModal, catOptions, freqOptions, typeOptions } from '../components/MoneyForms';
@@ -263,13 +264,8 @@ export default function DataPage({ data, update, account }: { data: AppData; upd
         </div>
       </div>
 
-      <div className="card row" style={{ justifyContent: 'space-between', gap: '0.75rem' }}>
-        <div>
-          <div className="card-title">{t('Taxes · micro-entreprise')}</div>
-          <div className="small">{t('Rates, ACRE and URSSAF payments are in the Taxes tab.')}</div>
-        </div>
-        <a className="btn sm outline" href="#/taxes">{t('Open Taxes')}</a>
-      </div>
+      <BusinessStatus data={data} />
+      <BusinessForm data={data} update={update} />
 
       <Clients data={data} update={update} />
 

@@ -2307,3 +2307,78 @@ h1 { font-family: var(--font-display); font-weight: 650; letter-spacing: -0.035e
 .detail-title { font-size: 1.375rem; font-weight: 680; letter-spacing: -0.03em; margin: 0; }
 .gauge.tone-done .gauge-track > span { background: var(--c-vat); }
 .gauge.tone-done .gauge-v { color: var(--c-vat); }
+
+/* ==========================================================================
+   My business: status, calendar, money to keep aside
+   ========================================================================== */
+.home { gap: 1rem; }
+.home .dash-hello { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
+.home .dash-hello .sub b { color: var(--ink); }
+.home-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(18rem, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 980px) { .home-grid { grid-template-columns: 1fr; } }
+
+.biz { gap: 1rem; }
+.biz.compact { padding: 1.125rem 1.25rem; }
+.biz-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.biz-name { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.02em; }
+.biz-rules { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.625rem; }
+.biz-rule { display: flex; flex-direction: column; gap: 0.1875rem; padding: 0.75rem 0.875rem; border-radius: 0.875rem; background: var(--surface-2); border-left: 3px solid var(--line-strong); }
+.biz-rule b { font-size: 1rem; letter-spacing: -0.02em; }
+.biz-rule .small { line-height: 1.4; }
+.biz-k { font-size: 0.6875rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.biz-rule.tone-urssaf { border-left-color: var(--c-warn); }
+.biz-rule.tone-tax { border-left-color: var(--mauve); }
+.biz-rule.tone-vat { border-left-color: var(--c-vat); }
+.biz-rule.tone-base { border-left-color: var(--accent); }
+@media (max-width: 1000px) { .biz-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .biz-rules { grid-template-columns: 1fr; } }
+
+.dl-row { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto; gap: 0.875rem; align-items: center; padding: 0.75rem 0; border-top: 1px solid var(--line-2); }
+.dl-row:first-of-type { border-top: 0; }
+.dl-date { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 3.25rem; border-radius: 0.875rem; background: var(--chip); }
+.dl-date b { font-size: 1.25rem; line-height: 1; letter-spacing: -0.03em; }
+.dl-date span { font-size: 0.6875rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 0.125rem; }
+.dl-date.tone-urssaf { background: var(--accent-soft); color: var(--accent); }
+.dl-date.tone-vat { background: var(--vat-soft); color: var(--c-vat); }
+.dl-date.tone-invoice { background: var(--warn-soft); color: light-dark(#a8660a, #f0b454); }
+.dl-date.tone-tax { background: var(--mauve-soft); color: var(--mauve); }
+.dl-date.tone-limit { background: var(--danger-soft); color: var(--red); }
+.dl-row.late .dl-date { background: var(--red); color: #fff; }
+.dl-main { display: flex; flex-direction: column; gap: 0.1875rem; min-width: 0; }
+.dl-main b { font-size: 0.875rem; letter-spacing: -0.01em; }
+.dl-main .small { line-height: 1.45; text-wrap: pretty; }
+.dl-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3125rem; text-align: right; }
+.dl-amount { font-size: 1rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.dl-actions { display: flex; gap: 0.375rem; }
+.dl-row:not(.open):not(.late) .dl-main b { color: var(--ink-2); }
+@media (max-width: 600px) {
+  .dl-row { grid-template-columns: 3rem minmax(0, 1fr); }
+  .dl-side { grid-column: 2; align-items: flex-start; text-align: left; }
+}
+
+.aside { border-color: color-mix(in srgb, var(--c-warn) 30%, var(--line)); }
+.aside-total { font-size: 2.125rem; font-weight: 720; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; color: light-dark(#a8660a, #f0b454); }
+.aside-rows { display: flex; flex-direction: column; gap: 0.25rem; }
+.aside-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.625rem; align-items: center; padding: 0.5rem 0.5rem; border-radius: 0.625rem; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.aside-row:hover { background: var(--hover); }
+.aside-row > span { display: flex; flex-direction: column; gap: 0.0625rem; font-size: 0.8438rem; font-weight: 600; }
+.aside-row b { font-variant-numeric: tabular-nums; }
+.aside-rule { padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: var(--surface-2); line-height: 1.45; }
+
+/* Client cards */
+.ccards { display: grid; grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr)); gap: 1rem; }
+.ccard { display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem; border-radius: 1.125rem; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-top: 4px solid var(--cc); }
+.ccard-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.75rem; align-items: start; }
+.ccard-dot { width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; background: color-mix(in srgb, var(--cc) 18%, transparent); box-shadow: inset 0 0 0 2px var(--cc); }
+.ccard-name { border: 0; background: none; padding: 0; font: inherit; font-size: 1.125rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); cursor: pointer; text-align: left; }
+.ccard-name:hover { color: var(--accent); }
+.ccard-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.ccard-stats > div { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: var(--surface-2); min-width: 0; }
+.ccard-stats span { font-size: 0.6875rem; color: var(--muted); }
+.ccard-stats b { font-size: 0.9375rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ccard-stats .warn b { color: light-dark(#a8660a, #f0b454); }
+.ccard-inv { display: flex; flex-direction: column; }
+.ccard-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 6.5rem; gap: 0.625rem; align-items: center; padding: 0.5rem 0; border-top: 1px solid var(--line-2); font-size: 0.8438rem; }
+.ccard-line b { text-align: right; font-variant-numeric: tabular-nums; }
+.ccard-notes { white-space: pre-wrap; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: var(--surface-2); }
+@media (max-width: 560px) { .ccards { grid-template-columns: 1fr; } .ccard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
