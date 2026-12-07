@@ -254,6 +254,8 @@ export interface Entry {
   vatRate?: number | null;
   /** Revenue only: day the money arrived ('' = not paid yet, or paid on the invoice date for older lines). */
   paidOn?: string;
+  /** Revenue only: month the work was done, YYYY-MM ('' = the month of the invoice date). */
+  workMonth?: string;
 }
 
 /** Subscription, retainer or fixed contractor fee that repeats until stopped. */

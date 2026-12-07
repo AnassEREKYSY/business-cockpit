@@ -3,6 +3,7 @@ import { fmtDate, fmtMonth, pct } from '../lib/format';
 import { Seg } from './ui';
 import { locale, t, tn } from '../lib/i18n';
 import { wallets, type Wallet, type WalletLine } from '../lib/wallet';
+import { invoiceNumber } from '../lib/invoices';
 import type { AppData, Txn } from '../types';
 
 /* Two digital wallets: what you invoiced, and what actually reached your account. */
@@ -36,7 +37,7 @@ function WalletCard({ kind, w, cur, onEdit }: { kind: 'invoiced' | 'cashed'; w: 
         <div className="wallet-top">
           <IconChip />
           <span className="wallet-k">{isCash ? t('Cashed in') : t('Invoiced')}</span>
-          <span className="wallet-count">{tn(w.lines.length, '{n} invoice', '{n} invoices')}</span>
+          <span className="wallet-count">{tn(new Set(w.lines.map((l) => invoiceNumber(l.label) || l.id)).size, '{n} invoice', '{n} invoices')}</span>
         </div>
         <div className="wallet-total">
           <span>{isCash ? t('Received on your account, incl. VAT') : t('Invoiced to clients, incl. VAT')}</span>

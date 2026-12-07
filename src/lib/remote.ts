@@ -95,6 +95,7 @@ export function toRows(d: AppData, userId: string): Rows {
       project_id: pid(e.projectId), paid: e.paid, due: orNull(e.due), client_id: cid(e.clientId),
       vat_rate: e.vatRate ?? null,
       paid_on: orNull(e.paidOn ?? ''),
+      work_month: orNull(e.workMonth ?? ''),
     })),
     assets: d.assets.map((a: Asset) => ({
       id: a.id, account: a.account, name: a.name, symbol: a.symbol, isin: a.isin, kind: a.kind, currency: a.currency,
@@ -177,6 +178,7 @@ export function fromRows(r: { profile: Row | null } & Record<ListTable, Row[]>):
       paid: x.paid !== false, due: str(x.due), clientId: str(x.client_id),
       vatRate: x.vat_rate == null ? null : Number(x.vat_rate),
       paidOn: str(x.paid_on),
+      workMonth: str(x.work_month),
     })),
     timeEntries: r.time_entries.map((x) => ({
       id: str(x.id), projectId: str(x.project_id), taskId: str(x.task_id), date: str(x.date), minutes: Number(x.minutes ?? 0),
@@ -247,7 +249,7 @@ export function createSupabaseRepository(db: SupabaseClient, userId: string): Re
       db.from('profiles').select('*').eq('user_id', userId).maybeSingle(),
       // The reminders table comes with the VAT columns (same migration): if it is missing, so are they.
       db.from('reminders').select('key').limit(1),
-      db.from('entries').select('paid_on').limit(1),
+      db.from('entries').select('paid_on, work_month').limit(1),
       ...LIST_TABLES.map((t) =>
         fetchAll(db, t, ORDER[t]).catch((e: DbError) => {
           // Table missing: the database was set up before this version and needs its update.

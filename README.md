@@ -255,6 +255,12 @@ in its edit form; *Mark paid* sets today). Finances shows two wallets for the pe
 not) and **Cashed in** (by the day the money arrived), each with excl. tax, VAT, incl. tax, URSSAF, CFP, income tax and net.
 URSSAF periods, VAT on services and the ceilings use the cash date. Run `supabase/migrations/20261206180000_entries_paid_on.sql`.
 
+**Finances, business year.** The page opens on the year: invoiced, cashed in, still to receive and net in your pocket;
+every invoice on one line (month of work → invoice sent → money received, with the delay); money in per month, one colour
+per invoice; URSSAF by quarter and VAT. Revenue lines with the same invoice number ("Facture 202604-12 …") are one invoice,
+and **Month of work** (in the edit form) keeps a June invoice issued on 30 July in June. The analysis by month or quarter
+(expenses, margins, transactions) is folded below. Run `supabase/migrations/20261207200000_entries_work_month.sql`.
+
 **Calculator.** Finances has a simulator (excl. tax ↔ incl. tax ↔ net in your pocket, or day rate × days) and a plain
 calculator ("1000 + 20%" works like on a pocket calculator), next to the new charts.
 

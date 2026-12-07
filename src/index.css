@@ -2208,3 +2208,102 @@ h1 { font-family: var(--font-display); font-weight: 650; letter-spacing: -0.035e
   .wrow > span:first-child { flex-wrap: wrap; row-gap: 0.125rem; }
   .wrow { font-size: 0.8125rem; }
 }
+
+/* ==========================================================================
+   Finances · business year board: four numbers, invoice journey, money in per month, URSSAF, VAT
+   ========================================================================== */
+.ykpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.875rem; }
+.ykpi {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 0.1875rem; padding: 1.125rem 1.25rem 1.125rem 1.5rem;
+  border-radius: 1.125rem; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.ykpi::before { content: ''; position: absolute; left: 0; top: 1rem; bottom: 1rem; width: 4px; border-radius: 0 4px 4px 0; background: var(--ykpi-c, var(--accent)); }
+.ykpi-inv { --ykpi-c: #4b5bd6; }
+.ykpi-cash { --ykpi-c: var(--green); }
+.ykpi-wait { --ykpi-c: var(--c-warn); }
+.ykpi-wait.late { --ykpi-c: var(--red); }
+.ykpi-net { --ykpi-c: var(--ink); background: linear-gradient(135deg, var(--hero), color-mix(in srgb, var(--hero) 80%, #000)); border-color: transparent; color: #fff; }
+.ykpi-net::before { background: rgb(255 255 255 / 0.5); }
+.ykpi-k { font-size: 0.75rem; font-weight: 650; letter-spacing: 0.02em; color: var(--muted); }
+.ykpi-net .ykpi-k, .ykpi-net .ykpi-s { color: rgb(255 255 255 / 0.78); }
+.ykpi-v { font-size: 1.875rem; font-weight: 720; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; margin: 0.125rem 0 0.25rem; }
+.ykpi-s { font-size: 0.75rem; color: var(--muted); line-height: 1.4; }
+@media (max-width: 1100px) { .ykpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .ykpis { grid-template-columns: 1fr; } }
+
+/* Invoice journey */
+.journey-wrap { display: flex; flex-direction: column; overflow-x: auto; }
+.jrow {
+  display: grid; grid-template-columns: minmax(11rem, 1.25fr) minmax(16rem, 2.6fr) minmax(7.5rem, 0.9fr) 6.75rem 5.75rem 7rem;
+  gap: 0.875rem; align-items: center; min-width: 58rem; padding: 0.625rem 0.625rem; text-align: left;
+}
+.jhead { font-size: 0.6875rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--faint); padding-top: 0; padding-bottom: 0.375rem; border-bottom: 1px solid var(--line); }
+.jline { border: 0; background: none; font: inherit; color: var(--ink); cursor: pointer; border-radius: 0.75rem; border-bottom: 1px solid var(--line-2); }
+.jline:hover { background: var(--hover); }
+.jtotal { border-top: 1px solid var(--line); margin-top: 0.25rem; font-weight: 650; font-size: 0.875rem; }
+.jwho { display: flex; align-items: center; gap: 0.625rem; min-width: 0; }
+.jwho > span:last-child { display: flex; flex-direction: column; gap: 0.0625rem; min-width: 0; }
+.jwho b { font-size: 0.9063rem; letter-spacing: -0.01em; }
+.jswatch { display: inline-block; flex: none; width: 0.75rem; height: 0.75rem; border-radius: 0.25rem; background: var(--inv); margin-right: 0.0625rem; vertical-align: -0.0625rem; }
+.qmain b .jswatch { margin-right: 0.5rem; }
+.jtrack, .jtrack-head { position: relative; height: 1.75rem; }
+.jtrack-head { height: 1rem; }
+.jtrack-head i { position: absolute; top: 0; font-style: normal; text-align: center; text-transform: none; letter-spacing: 0; font-size: 0.6875rem; color: var(--muted); }
+.jtrack em { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-2); }
+.jtoday { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; margin-left: -1px; background: var(--red); opacity: 0.55; border-radius: 2px; text-decoration: none; }
+.jwork { position: absolute; top: 50%; height: 0.875rem; margin-top: -0.4375rem; border-radius: 0.3125rem; background: color-mix(in srgb, var(--inv) 16%, transparent); }
+.jbar { position: absolute; top: 50%; height: 3px; margin-top: -1.5px; background: var(--inv); border-radius: 3px; }
+.jbar.wait { background: repeating-linear-gradient(90deg, var(--c-warn) 0 5px, transparent 5px 9px); }
+.jdot { position: absolute; top: 50%; width: 0.75rem; height: 0.75rem; margin: -0.375rem 0 0 -0.375rem; border-radius: 50%; }
+.jdot.sent { background: var(--surface); border: 2px solid var(--inv); }
+.jdot.paid { background: var(--green); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--green); }
+.jdot.due { background: var(--surface); border: 2px dashed var(--c-warn); }
+.status-late .jdot.due { border-color: var(--red); }
+.jpaid { display: flex; flex-direction: column; gap: 0.0625rem; font-size: 0.8125rem; }
+.jpaid b { font-weight: 600; }
+.jpaid b.wait { color: light-dark(#a8660a, #f0b454); }
+.jpaid b.late { color: var(--red); }
+.num { font-variant-numeric: tabular-nums; font-size: 0.8438rem; }
+.muted { color: var(--faint); }
+
+/* Money in, month by month */
+.cbars { display: grid; gap: 0.625rem; align-items: end; height: 15rem; padding-top: 0.25rem; }
+.cbar { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; height: 100%; gap: 0.375rem; min-width: 0; }
+.cbar-v { font-size: 0.6875rem; font-weight: 650; color: var(--ink-2); text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; min-height: 1rem; }
+.cbar-stack { display: flex; flex-direction: column-reverse; gap: 2px; min-height: 0; }
+.cbar-k { font-size: 0.75rem; color: var(--muted); text-align: center; text-transform: capitalize; }
+.cbar.now .cbar-k { color: var(--ink); font-weight: 650; }
+.cseg { display: flex; align-items: center; justify-content: center; min-height: 3px; border-radius: 0.375rem; background: var(--inv); }
+.cseg.expected { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--inv) 55%, transparent) 0 6px, color-mix(in srgb, var(--inv) 22%, transparent) 6px 12px); outline: 1.5px dashed var(--inv); outline-offset: -1.5px; }
+.cseg em { font-style: normal; font-size: 0.6875rem; font-weight: 650; color: #fff; text-transform: capitalize; text-shadow: 0 1px 2px rgb(0 0 0 / 0.25); }
+.cseg.expected em { color: var(--ink); text-shadow: none; }
+
+/* URSSAF quarters and VAT */
+.qlist { display: flex; flex-direction: column; }
+.qrow { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--line-2); }
+.qrow:first-child { border-top: 0; }
+.qmain { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
+.qmain b { font-size: 0.875rem; display: inline-flex; align-items: center; }
+.qinv { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.qinv i { font-style: normal; font-size: 0.6875rem; font-weight: 650; color: #fff; background: var(--inv); padding: 0.125rem 0.4375rem; border-radius: 999px; text-transform: capitalize; }
+.qnum { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; text-align: right; }
+.qnum b { font-size: 1.0625rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.vat-decl { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.875rem 1rem; border-radius: 0.875rem; background: var(--vat-soft); }
+.vat-decl > div { display: flex; flex-direction: column; gap: 0.125rem; }
+.vat-decl .r { align-items: flex-end; }
+.vat-decl b { font-size: 0.875rem; }
+.vat-decl .r b { font-size: 1.25rem; letter-spacing: -0.03em; color: var(--c-vat); font-variant-numeric: tabular-nums; }
+.vat-decl.status-paid { background: var(--accent-soft); }
+
+/* Detailed analysis, folded by default */
+.detail-toggle {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 1rem 1.25rem; border-radius: 1.125rem;
+  border: 1px dashed var(--line-strong); background: var(--surface-2); font: inherit; color: var(--ink); cursor: pointer; text-align: left;
+}
+.detail-toggle > span:first-child { display: flex; flex-direction: column; gap: 0.125rem; }
+.detail-toggle:hover { border-color: var(--accent); }
+.detail-caret { font-size: 1.25rem; transition: transform var(--t) var(--ease); }
+.detail-toggle.open .detail-caret { transform: rotate(180deg); }
+.detail-title { font-size: 1.375rem; font-weight: 680; letter-spacing: -0.03em; margin: 0; }
+.gauge.tone-done .gauge-track > span { background: var(--c-vat); }
+.gauge.tone-done .gauge-v { color: var(--c-vat); }

@@ -4,7 +4,7 @@ import { parseAmount } from '../lib/finance';
 import { isoDate, money } from '../lib/format';
 import { isDay } from '../lib/store';
 import type { AppData, Entry, EntryType, Recurring } from '../types';
-import { DatePicker } from './Calendar';
+import { DatePicker, MonthPicker } from './Calendar';
 import { useToast } from './Toast';
 import { removeRow } from '../lib/undo';
 import { uid } from '../lib/format';
@@ -164,6 +164,11 @@ export function EntryModal({ entry, data, update, onClose }: { entry: Entry; dat
       <form className="section" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <div className="form-grid">
           <Field label={revenue ? t('Invoice date') : t('Date')}><DatePicker value={f.date} onChange={(date) => setF({ ...f, date })} clearable={false} ariaLabel={revenue ? t('Invoice date') : t('Date')} /></Field>
+          {revenue && (
+            <Field label={t('Month of work')}>
+              <MonthPicker value={f.workMonth || (isDay(f.date) ? f.date.slice(0, 7) : '')} onChange={(workMonth) => setF({ ...f, workMonth: isDay(f.date) && workMonth === f.date.slice(0, 7) ? '' : workMonth })} ariaLabel={t('Month of work')} />
+            </Field>
+          )}
           <Field label={t('Time (optional)')}>
             <div className="row" style={{ gap: '0.375rem', flexWrap: 'nowrap' }}>
               <input className="input" type="time" value={f.time || ''} onChange={(e) => setF({ ...f, time: e.target.value })} aria-label={t('Time of day')} />
