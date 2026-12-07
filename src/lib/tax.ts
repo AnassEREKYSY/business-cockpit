@@ -1,4 +1,4 @@
-import type { NotifySettings, TaxActivity, TaxSettings, Txn, VatSettings } from '../types.js';
+import type { BusinessInfo, NotifySettings, TaxActivity, TaxSettings, Txn, VatSettings } from '../types.js';
 
 /*
  * Micro-entreprise (France) contributions on revenue, 2026 rates, as % of what is cashed in:
@@ -16,11 +16,12 @@ export const TAX_PRESETS: Record<Exclude<TaxActivity, 'custom'>, { label: string
 
 export const DEFAULT_VAT: VatSettings = { auto: true, from: '', rate: 20, basis: 'cash', day: 19, monthly: false };
 export const DEFAULT_NOTIFY: NotifySettings = { email: true, every: 7, term: 30, dept: '', to: '' };
+export const DEFAULT_BUSINESS: BusinessInfo = { title: '', siren: '', siret: '', vatNumber: '', ape: '', address: '' };
 
 /** BNC (profession libérale non réglementée), started in April 2026 with ACRE (50 %, to 31 March 2027) and the versement libératoire. */
 export const DEFAULT_TAX: TaxSettings = {
   activity: 'bnc', start: '2026-04-01', acreUntil: '2027-03-31', ...pick(TAX_PRESETS.bnc), period: 'quarter', firstEnd: '',
-  vat: { ...DEFAULT_VAT }, notify: { ...DEFAULT_NOTIFY },
+  vat: { ...DEFAULT_VAT }, notify: { ...DEFAULT_NOTIFY }, business: { ...DEFAULT_BUSINESS },
 };
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -40,6 +41,8 @@ export function normalizeTax(v: unknown): TaxSettings {
   const d = DEFAULT_TAX;
   const vat = (t.vat && typeof t.vat === 'object' ? t.vat : {}) as Partial<VatSettings>;
   const n = (t.notify && typeof t.notify === 'object' ? t.notify : {}) as Partial<NotifySettings>;
+  const b = (t.business && typeof t.business === 'object' ? t.business : {}) as Partial<BusinessInfo>;
+  const txt = (v: unknown, max = 120) => (typeof v === 'string' ? v.slice(0, max) : '');
   return {
     activity: ACTIVITIES.includes(t.activity as string) ? (t.activity as TaxSettings['activity']) : d.activity,
     start: t.start === '' ? '' : isDay(t.start) ? t.start : d.start,
@@ -60,6 +63,9 @@ export function normalizeTax(v: unknown): TaxSettings {
       term: int(n.term, 0, 120, DEFAULT_NOTIFY.term),
       dept: typeof n.dept === 'string' ? n.dept.trim().toUpperCase().slice(0, 3) : '',
       to: typeof n.to === 'string' ? n.to.trim().slice(0, 200) : '',
+    },
+    business: {
+      title: txt(b.title), siren: txt(b.siren, 20), siret: txt(b.siret, 30), vatNumber: txt(b.vatNumber, 20), ape: txt(b.ape, 10), address: txt(b.address, 200),
     },
   };
 }

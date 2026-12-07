@@ -1,5 +1,7 @@
-import { cashed } from '../lib/cash';
-import { RemindersCard } from '../components/Compliance';
+import { BusinessStatus, DeadlinesCard, SetAsideCard } from '../components/Business';
+import { YearKpis } from '../components/InvoiceBoard';
+import { invoices } from '../lib/invoices';
+import { bodyOf, titleOf } from '../lib/reminderText';
 import type { GoTo } from '../components/Notifications';
 import type { Notice } from '../lib/reminders';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
@@ -9,13 +11,12 @@ import { ClientChip, ClientDot, ClientSelect } from '../components/pickers';
 import { Select } from '../components/Select';
 import { TaskModal, newTask } from '../components/TaskModal';
 import { useToast } from '../components/Toast';
-import { Field, IconArrow, IconChecks, IconClock, IconFlag, IconPencil, IconPlay, IconSearch, IconStop, Modal, Seg } from '../components/ui';
+import { Field, IconChecks, IconClock, IconFlag, IconPencil, IconPlay, IconSearch, IconStop, Modal, Seg } from '../components/ui';
 import { COLUMNS, PROJECT_STATUSES, STATUS_META, priorityMeta, statusLabel } from '../lib/constants';
-import { allTxns, parseAmount, totals } from '../lib/finance';
-import { fmtDate, fmtMonth, isoDate, money, monthKey, pct, shiftMonth, uid } from '../lib/format';
-import { isOverdue, unpaidInvoices } from '../lib/stats';
+import { parseAmount } from '../lib/finance';
+import { fmtDate, isoDate, uid } from '../lib/format';
 import { ARCHIVE_AFTER_DAYS, isArchived, isDay, nextPosition, placeTask, topPosition } from '../lib/store';
-import { entryMinutes, fmtClock, fmtDuration, runningEntry, startTimer, stopTimers, sumMinutes, useNow, weekStart } from '../lib/time';
+import { entryMinutes, fmtClock, fmtDuration, runningEntry, startTimer, stopTimers, useNow } from '../lib/time';
 import { removeProject, removeRow } from '../lib/undo';
 import { locale, t, tn } from '../lib/i18n';
 import type { AppData, Project, Task, TaskColumn } from '../types';
@@ -69,14 +70,9 @@ export default function OverviewPage({ data, update, openProject, goFinances, no
   const [filter, setFilter] = useState<BoardFilter>(NO_FILTER);
   const [editing, setEditing] = useState<Task | null>(null);
   const boardRef = useRef<HTMLElement>(null);
-  const showOnBoard = (patch: Partial<BoardFilter>) => {
-    setFilter({ ...NO_FILTER, ...patch });
-    boardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
   return (
     <>
-      <Dashboard data={data} openTask={setEditing} openProject={openProject} showOnBoard={showOnBoard} goFinances={goFinances} />
-      <RemindersCard notices={notices} data={data} update={update} go={goTo} />
+      <BusinessHome data={data} update={update} notices={notices} goTo={goTo} goFinances={goFinances} />
       <Projects data={data} update={update} openProject={openProject} />
       <Board data={data} update={update} filter={filter} setFilter={setFilter} onEdit={setEditing} sectionRef={boardRef} />
       {editing && <TaskModal task={editing} data={data} onClose={() => setEditing(null)} update={update} />}
@@ -86,181 +82,40 @@ export default function OverviewPage({ data, update, openProject, goFinances, no
 
 /* ---------------- Dashboard ---------------- */
 
-function greeting(hour = new Date().getHours()) {
-  return hour < 5 ? t('Good night') : hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
-}
-
-function Dashboard({ data, openTask, openProject, showOnBoard, goFinances }: {
-  data: AppData;
-  openTask: (t: Task) => void;
-  openProject: (id: string) => void;
-  showOnBoard: (f: Partial<BoardFilter>) => void;
-  goFinances: () => void;
-}) {
-  const running = runningEntry(data);
-  const now = useNow(!!running);
-  const today = isoDate();
-  const m = (n: number) => money(n, data.profile.currency);
+/** The top of the overview: hello, what needs you, my business, the year, the calendar, the money to keep aside. */
+function BusinessHome({ data, update, notices, goTo, goFinances }: { data: AppData; update: Update; notices: Notice[]; goTo: GoTo; goFinances: () => void }) {
   const first = data.profile.name.trim().split(/\s+/)[0];
-
-  const open = data.tasks.filter((t) => t.col !== 'done');
-  const dueToday = open.filter((t) => t.due === today).length;
-  const overdue = open.filter((t) => t.due && t.due < today).length;
-
-  const { thisRev, lastRev, lastKey } = useMemo(() => {
-    // Cash basis: an invoice counts once the money is received.
-    // Each paid invoice counted on the day the money arrived.
-    const txns = cashed(allTxns(data));
-    const k = monthKey();
-    const lk = shiftMonth(k, -1);
-    return {
-      thisRev: totals(txns.filter((t) => t.date.startsWith(k))).rev,
-      lastRev: totals(txns.filter((t) => t.date.startsWith(lk))).rev,
-      lastKey: lk,
-    };
-  }, [data]);
-  const delta = lastRev ? ((thisRev - lastRev) / lastRev) * 100 : null;
-  const goal = data.profile.revenueGoal;
-
-  const unpaid = unpaidInvoices(data);
-  const toCollect = unpaid.reduce((a, e) => a + e.amount, 0);
-  const late = unpaid.filter((e) => isOverdue(e, today)).length;
-
-  const mon = weekStart();
-  const week = data.timeEntries.filter((x) => x.date >= mon);
-  const weekMin = sumMinutes(week, now);
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = addDays(mon, i);
-    return { d, min: sumMinutes(week.filter((x) => x.date === d), now) };
-  });
-  const maxDay = Math.max(60, ...days.map((x) => x.min));
-
-  // Next deadlines: tasks and projects due in the next two weeks, plus anything late.
-  const horizon = addDays(today, 14);
-  const upcoming = [
-    ...open.filter((t) => t.due && t.due <= horizon).map((t) => ({ kind: 'task' as const, id: t.id, date: t.due, title: t.title, projectId: t.projectId, clientId: t.clientId })),
-    ...data.projects
-      .filter((p) => p.status !== 'Done' && p.deadline && p.deadline <= horizon)
-      .map((p) => ({ kind: 'project' as const, id: p.id, date: p.deadline, title: p.name, projectId: p.id, clientId: p.clientId })),
-  ]
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 6);
-  const projectOf = (id: string) => data.projects.find((p) => p.id === id);
-  const clientOf = (id: string) => data.clients.find((c) => c.id === id);
-
-  const summary =
-    dueToday && overdue
-      ? tn(dueToday, '{n} task due today, {late} overdue.', '{n} tasks due today, {late} overdue.', { late: overdue })
-      : dueToday
-        ? tn(dueToday, '{n} task due today.', '{n} tasks due today.')
-        : overdue
-          ? t('Nothing due today, {n} overdue.', { n: overdue })
-          : open.length
-            ? tn(open.length, 'Nothing due today. {n} open task on the board.', 'Nothing due today. {n} open tasks on the board.')
-            : t('Your board is clear.');
-
+  const first2 = first ? first.charAt(0).toUpperCase() + first.slice(1) : '';
+  const list = useMemo(() => invoices(data), [data]);
+  const year = isoDate().slice(0, 4);
+  const urgent = notices.filter((n) => n.stage === 'late' || n.stage === 'today' || n.stage === 'last-day');
+  const top = urgent[0] ?? notices[0];
   return (
-    <section className="dash">
+    <section className="dash home">
       <div className="dash-hello">
         <div>
-          <h1>{greeting()}{first ? `, ${first}` : ''}</h1>
-          <p className="sub">{summary}</p>
+          <h1>{greeting()}{first2 ? `, ${first2}` : ''}</h1>
+          <p className="sub">
+            {top
+              ? <>{tn(notices.length, '{n} thing needs you.', '{n} things need you.')} <b>{titleOf(top)}</b> · {bodyOf(top, data.profile.currency)}</>
+              : t('Nothing to do today: URSSAF, VAT and invoices are up to date.')}
+          </p>
         </div>
+        <button className="btn sm outline" onClick={goFinances}>{t('Open Finances')}</button>
       </div>
-
-      <div className="dash-grid">
-        <div className="tiles">
-          <button className="tile" onClick={() => showOnBoard({ due: 'today' })}>
-            <span className="tile-k">{t('Due today')}</span>
-            <span className="tile-v">{dueToday}</span>
-            <span className="tile-s">
-              {overdue ? (
-                <span className="neg" role="link" tabIndex={-1} onClick={(e) => { e.stopPropagation(); showOnBoard({ due: 'overdue' }); }}>
-                  {t('{n} overdue · show', { n: overdue })}
-                </span>
-              ) : t('Nothing overdue')}
-            </span>
-          </button>
-
-          <button className="tile" onClick={goFinances}>
-            <span className="tile-k">{t('Revenue in {month}', { month: fmtMonth(monthKey()) })}</span>
-            <span className="tile-v">{m(thisRev)}</span>
-            {goal > 0 ? (
-              <span className="tile-goal">
-                <span className="goal-bar"><span style={{ width: `${Math.min(100, (thisRev / goal) * 100)}%` }} /></span>
-                <span className="tile-s">{t('{p} of {goal} goal', { p: pct((thisRev / goal) * 100), goal: m(goal) })}</span>
-              </span>
-            ) : (
-              <span className="tile-s">
-                {lastRev ? <>{fmtMonth(lastKey)}: {m(lastRev)}{delta !== null && delta > 0 ? <span className="pos"> · {t('already ▲ {p}', { p: pct(delta) })}</span> : null}</> : t('Nothing last month')}
-              </span>
-            )}
-          </button>
-
-          <button className="tile" onClick={goFinances}>
-            <span className="tile-k">{t('To collect')}</span>
-            <span className="tile-v">{m(toCollect)}</span>
-            <span className="tile-s">
-              {unpaid.length ? (
-                <>{tn(unpaid.length, '{n} unpaid invoice', '{n} unpaid invoices')}{late ? <span className="neg"> · {t('{n} late', { n: late })}</span> : ''}</>
-              ) : t('All invoices paid')}
-            </span>
-          </button>
-
-          <div className="tile tile-static">
-            <span className="tile-k">{t('This week')}</span>
-            <span className="tile-v">{fmtDuration(weekMin)}</span>
-            <span className="week-bars" aria-label={t('Hours tracked per day this week')}>
-              {days.map((x) => (
-                <span key={x.d} className={'week-bar' + (x.d === today ? ' is-today' : '')} title={`${fmtDate(x.d, true)}: ${fmtDuration(x.min)}`}>
-                  <span style={{ height: `${Math.max(x.min ? 8 : 3, (x.min / maxDay) * 100)}%` }} />
-                  <i>{t('MTWTFSS')[daysBetween(mon, x.d)]}</i>
-                </span>
-              ))}
-            </span>
-          </div>
-        </div>
-
-        <div className="card upcoming">
-          <div className="head">
-            <div className="card-title">{t('Coming up')}</div>
-            <span className="small">{t('Next 14 days')}</span>
-          </div>
-          {upcoming.length === 0 && <div className="small upcoming-empty">{t('No deadlines in the next two weeks.')}</div>}
-          {upcoming.map((u) => {
-            const client = clientOf(u.clientId) ?? clientOf(projectOf(u.projectId)?.clientId ?? '');
-            const n = daysBetween(today, u.date);
-            return (
-              <button
-                key={u.kind + u.id}
-                className="up-row"
-                onClick={() => {
-                  if (u.kind === 'project') openProject(u.id);
-                  else {
-                    const t = data.tasks.find((x) => x.id === u.id);
-                    if (t) openTask(t);
-                  }
-                }}
-              >
-                <span className={'up-date' + (n < 0 ? ' late' : n === 0 ? ' today' : '')}>{dueLabel(u.date, today)}</span>
-                <span className="up-main">
-                  <span className="ellipsis up-title">{u.title}</span>
-                  <span className="up-sub ellipsis">
-                    {u.kind === 'project' ? t('Project deadline') : projectOf(u.projectId)?.name ?? t('Task')}
-                  </span>
-                </span>
-                {client && <span className="swatch" style={{ background: client.color }} title={client.name} />}
-                <IconArrow size={13} />
-              </button>
-            );
-          })}
-        </div>
+      <BusinessStatus data={data} compact />
+      <YearKpis data={data} list={list} year={year} />
+      <div className="home-grid">
+        <DeadlinesCard data={data} notices={notices} update={update} go={goTo} months={6} />
+        <SetAsideCard data={data} go={goTo} />
       </div>
     </section>
   );
 }
 
-/* ---------------- Projects ---------------- */
+function greeting(hour = new Date().getHours()) {
+  return hour < 5 ? t('Good night') : hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
+}
 
 function Projects({ data, update, openProject }: { data: AppData; update: Update; openProject: (id: string) => void }) {
   const [filter, setFilter] = useState<'all' | 'active' | 'done'>('active');

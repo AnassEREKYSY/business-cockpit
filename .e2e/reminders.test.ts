@@ -6,6 +6,7 @@ import { emptyData } from '../src/lib/store';
 import { normalizeTax } from '../src/lib/tax';
 import { deadlineOf, periodRows } from '../src/lib/urssaf';
 import { wallets } from '../src/lib/wallet';
+import { deadlines, toSetAside } from '../src/lib/deadlines';
 import { allTxns } from '../src/lib/finance';
 import { effectiveTax, vatOn, vatPeriods, vatRows } from '../src/lib/vat';
 import { vatStart, vatThresholds } from '../src/lib/thresholds';
@@ -72,6 +73,18 @@ const wl = wallets(cashData, allTxns(cashData, new Date('2026-12-06T12:00:00')),
 eq('Wallet invoiced in November: the November invoice (waiting)', [wl.invoiced.ht, wl.invoiced.lines.map((l) => l.status)], [7000, ['waiting']]);
 eq('Wallet cashed in November: the October invoice', [wl.cashed.ht, wl.cashed.lines.map((l) => l.id)], [6000, ['oct']]);
 eq('Wallet net = HT − URSSAF − CFP − VL (ACRE 15,2 %)', Math.round(wl.cashed.net), Math.round(6000 * (1 - 0.152)));
+
+// Calendar of the coming months, for the real invoices with VAT from 1 Oct 2026.
+const cal: AppData = { ...real, taxPayments: [
+  { id: 'q2', kind: 'urssaf', periodStart: '2026-04-13', periodEnd: '2026-06-30', revenue: 12200, amount: 1854, paidOn: '2026-07-31', notes: '' },
+  { id: 'q3', kind: 'urssaf', periodStart: '2026-07-01', periodEnd: '2026-09-30', revenue: 17370, amount: 2640, paidOn: '2026-10-17', notes: '' },
+], profile: { ...real.profile, tax: { ...real.profile.tax, vat: { ...real.profile.tax.vat, auto: false, from: '2026-10-01' } } } };
+eq('Calendar on 7 Dec 2026', deadlines(cal, '2026-12-07').map((d) => `${d.deadline} ${d.kind}`).slice(0, 7), [
+  '2026-12-30 invoice', '2027-02-01 urssaf', '2027-03-31 acre', '2027-04-19 vat', '2027-04-30 urssaf', '2027-05-04 vat', '2027-05-21 income',
+]);
+eq('No CFE in 2026 (year of creation), CFE due 15 Dec 2027', [deadlines(cal, '2026-12-07', new Map(), 13).some((d) => d.key === 'cfe:2026'), deadlines(cal, '2027-11-20').find((d) => d.kind === 'cfe')?.deadline], [false, '2027-12-15']);
+const aside = toSetAside(cal, '2026-12-07');
+eq('Money to keep aside: URSSAF Q4 estimate + VAT of the October invoice', [Math.round(aside.urssaf), Math.round(aside.vat)], [2992, 1730]);
 
 eq('calculator: 1000 + 20%', evaluate('1000 + 20%'), 1200);
 eq('calculator: (1 200,5 − 200) × 2', evaluate('(1 200,5 − 200) × 2'), 2001);

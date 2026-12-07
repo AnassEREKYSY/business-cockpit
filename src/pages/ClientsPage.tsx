@@ -1,3 +1,4 @@
+import { ClientCards } from '../components/ClientCards';
 import { Fragment, useMemo, useState } from 'react';
 import { ClientModal } from '../components/ClientModal';
 import { Donut, HBars, StackedBars, compactMoney } from '../components/Charts';
@@ -35,6 +36,7 @@ const NONE = 'none';
 export default function ClientsPage({ data, update, openProject }: { data: AppData; update: Update; openProject: (id: string) => void }) {
   const [period, setPeriod] = useState<Period>('12m');
   const [open, setOpen] = useState<string | null>(null);
+  const [detail, setDetail] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const confirm = useConfirm();
   const toast = useToast();
@@ -144,9 +146,20 @@ export default function ClientsPage({ data, update, openProject }: { data: AppDa
           <h1>{t('Clients')}</h1>
           <span className="sub">{t('What each client and project brings in')}</span>
         </div>
-        <Seg label={t('Period')} value={period} onChange={setPeriod} options={[['12m', t('12 months')], ['year', t('This year')], ['all', t('All time')]]} />
+        {detail && <Seg label={t('Period')} value={period} onChange={setPeriod} options={[['12m', t('12 months')], ['year', t('This year')], ['all', t('All time')]]} />}
       </div>
 
+      <ClientCards data={data} onOpen={(id) => { setDetail(true); setOpen(id); }} onEdit={setEditing} />
+
+      <button type="button" className={'detail-toggle' + (detail ? ' open' : '')} onClick={() => setDetail(!detail)} aria-expanded={detail}>
+        <span>
+          <b>{t('Detailed analysis')}</b>
+          <span className="small">{t('Revenue by client and project, margins, time spent')}</span>
+        </span>
+        <span className="detail-caret">⌄</span>
+      </button>
+
+      {detail && <>
       <div className="kpis">
         <div className="kpi">
           <div className="kpi-k">{t('Revenue from clients')}</div>
@@ -337,6 +350,8 @@ export default function ClientsPage({ data, update, openProject }: { data: AppDa
           </div>
         </>
       )}
+      </>}
+
       {editing && <ClientModal client={editing} update={update} onClose={() => setEditing(null)} />}
     </section>
   );
